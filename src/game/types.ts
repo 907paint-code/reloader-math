@@ -1,5 +1,5 @@
 export type LogTone = "neutral" | "success" | "warning";
-export type BenchTab = "bench" | "calibers" | "presses";
+export type BenchTab = "bench" | "calibers" | "presses" | "log";
 export type ThemePreference = "system" | "light" | "dark";
 
 export interface LogEntry {

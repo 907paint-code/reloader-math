@@ -1,7 +1,7 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { CALIBERS, getCaliber, netPerRound } from "./data/calibers";
 import { PRESSES, getPress, nextPress } from "./data/presses";
-import { PressSvg } from "./components/PressSvg";
+import { BenchViewport } from "./components/BenchViewport";
 import { ResetDialog } from "./components/ResetDialog";
 import { WelcomeBanner } from "./components/WelcomeBanner";
 import { fmtInt, fmtMoney } from "./game/format";
@@ -30,6 +30,24 @@ export default function App() {
     [game.state.ownedCalibers],
   );
 
+  const pullRef = useRef(game.pull);
+
+  useEffect(() => {
+    pullRef.current = game.pull;
+  }, [game.pull]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.code !== "Space" || event.repeat) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
+      event.preventDefault();
+      pullRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const onCommandSubmit = (event: FormEvent) => {
     event.preventDefault();
     game.submitCommand(command);
@@ -41,26 +59,28 @@ export default function App() {
       <div className="shell">
         <header className="topbar">
           <div>
-            <p className="eyebrow">Reloading bench</p>
+            <p className="eyebrow">First-person reloading bench</p>
             <h1>Reloader Math</h1>
-            <p className="lede">
-              Buy components, pull the handle, and shoot your ammo at the range to collect
-              your savings.
-            </p>
           </div>
           <div className="topbar-actions">
             <button type="button" className="btn" onClick={theme.cycleTheme}>
               {theme.resolved === "dark" ? "Light" : "Dark"} mode
             </button>
             <nav className="tabs" aria-label="Bench sections">
-              {(["bench", "calibers", "presses"] as const).map((tab) => (
+              {(["bench", "calibers", "presses", "log"] as const).map((tab) => (
                 <button
                   key={tab}
                   type="button"
                   className={game.tab === tab ? "btn btn-primary" : "btn"}
                   onClick={() => game.setTab(tab)}
                 >
-                  {tab === "bench" ? "Bench" : tab === "calibers" ? "Calibers" : "Presses"}
+                  {tab === "bench"
+                    ? "Bench"
+                    : tab === "calibers"
+                      ? "Calibers"
+                      : tab === "presses"
+                        ? "Presses"
+                        : "Log"}
                 </button>
               ))}
             </nav>
@@ -71,29 +91,39 @@ export default function App() {
           <WelcomeBanner message={game.welcomeMessage} onDismiss={game.dismissWelcome} />
         ) : null}
 
-        <section className="stats">
-          <article className="card stat">
-            <p className="stat-label">Bench Cash</p>
-            <p className="stat-value">{fmtMoney(game.state.cash)}</p>
-            <p className="stat-note">Net saved: {fmtMoney(game.state.totalNetSaved)}</p>
-          </article>
-          <article className="card stat">
-            <p className="stat-label">Active Press</p>
-            <p className="stat-value compact">{press.shortName}</p>
-            <p className="stat-note">
-              {press.roundsPerSecond} rds/sec {game.state.isLoading ? "· running" : "· idle"}
-            </p>
-          </article>
-          <article className="card stat">
-            <p className="stat-label">Active Caliber</p>
-            <p className="stat-value compact">{caliber.name}</p>
-            <p className="stat-note good">Saves {fmtMoney(netPerRound(caliber))}/rd net</p>
-          </article>
-          <article className="card stat">
-            <p className="stat-label">Ammo Cans</p>
-            <p className="stat-value">{fmtInt(loadedAll)} rds</p>
-            <p className="stat-note">Shoot for {fmtMoney(pendingAll)}</p>
-          </article>
+        <BenchViewport
+          pressIndex={game.state.pressIndex}
+          caliberId={game.state.activeCaliberId}
+          supplies={supplies}
+          loaded={loaded}
+          cash={game.state.cash}
+          running={game.state.isLoading}
+          strokePulse={game.strokePulse}
+          rangeFlash={game.rangeFlash}
+          onPull={game.pull}
+        />
+
+        <section className="hud-strip">
+          <div>
+            <span>Cash</span>
+            <strong>{fmtMoney(game.state.cash)}</strong>
+          </div>
+          <div>
+            <span>Supplies</span>
+            <strong>{fmtInt(supplies)}</strong>
+          </div>
+          <div>
+            <span>Loaded</span>
+            <strong>{fmtInt(loaded)}</strong>
+          </div>
+          <div>
+            <span>Rate</span>
+            <strong>{press.roundsPerSecond} rds/sec</strong>
+          </div>
+          <div>
+            <span>Net saved</span>
+            <strong>{fmtMoney(game.state.totalNetSaved)}</strong>
+          </div>
         </section>
 
         <section className="card upgrade">
@@ -126,29 +156,18 @@ export default function App() {
           <section className="bench-grid">
             <article className="card">
               <div className="card-head">
-                <h2>1. Load on {press.shortName}</h2>
+                <h2>Load on {press.shortName}</h2>
                 <span className="muted">{caliber.shortName}</span>
               </div>
-              <div className="press-panel">
-                <PressSvg
-                  pressIndex={game.state.pressIndex}
-                  intervalMs={press.intervalMs}
-                  running={game.state.isLoading && supplies > 0}
-                  pulse={game.strokePulse}
-                />
-                <div>
-                  <h3>{caliber.name}</h3>
-                  <p className="muted">{caliber.recipe}</p>
-                  <p className="counts">
-                    <span>
-                      Supplies: <strong>{fmtInt(supplies)}</strong>
-                    </span>
-                    <span>
-                      Loaded: <strong>{fmtInt(loaded)}</strong>
-                    </span>
-                  </p>
-                </div>
-              </div>
+              <p className="muted recipe">{caliber.recipe}</p>
+              <p className="counts">
+                <span>
+                  Supplies: <strong>{fmtInt(supplies)}</strong>
+                </span>
+                <span>
+                  Loaded: <strong>{fmtInt(loaded)}</strong>
+                </span>
+              </p>
               <div className="btn-row">
                 <button type="button" className="btn btn-primary grow" onClick={game.toggleLoading}>
                   {game.state.isLoading
@@ -198,14 +217,14 @@ export default function App() {
 
             <article className="card">
               <div className="card-head">
-                <h2>2. Shoot at the Range</h2>
+                <h2>Shoot at the Range</h2>
                 <span className="good">Collect {fmtMoney(caliber.factoryPrice)}/rd</span>
               </div>
               <div className="range-panel">
                 <p>
                   Factory {caliber.shortName} costs <strong>{fmtMoney(caliber.factoryPrice)}/rd</strong> vs
-                  your <strong>{fmtMoney(caliber.reloadCost)}/rd</strong> reloads. Shoot your loaded ammo
-                  to turn it into savings.
+                  your <strong>{fmtMoney(caliber.reloadCost)}/rd</strong> reloads. Shoot loaded ammo to
+                  collect savings.
                 </p>
                 <div className="counts">
                   <span>
@@ -393,7 +412,7 @@ export default function App() {
 
         <p className="footer-note">
           Game numbers only — not load data. Progress auto-saves in this browser, including
-          offline press time.
+          offline press time. Pull the handle or press Space to stroke.
         </p>
       </div>
 

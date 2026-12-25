@@ -16,6 +16,7 @@ import {
 } from "../game/engine";
 import type { BenchTab, GameState } from "../game/types";
 import { bootGame, resetBootCache, saveState } from "../persist/storage";
+import type { RangeFlash } from "../visual/scene";
 
 export function useGame() {
   const [boot] = useState(bootGame);
@@ -26,13 +27,24 @@ export function useGame() {
   );
   const [resetOpen, setResetOpen] = useState(false);
   const [strokePulse, setStrokePulse] = useState(false);
+  const [rangeFlash, setRangeFlash] = useState<RangeFlash | null>(null);
   const pulseTimer = useRef<number | null>(null);
+  const flashTimer = useRef<number | null>(null);
   const stateRef = useRef(state);
 
   const pulseStroke = useCallback(() => {
     setStrokePulse(true);
     if (pulseTimer.current !== null) window.clearTimeout(pulseTimer.current);
-    pulseTimer.current = window.setTimeout(() => setStrokePulse(false), 110);
+    pulseTimer.current = window.setTimeout(() => setStrokePulse(false), 420);
+  }, []);
+
+  const showRangeFlash = useCallback((before: GameState, after: GameState) => {
+    const rounds = after.totalShot - before.totalShot;
+    const amount = Number((after.cash - before.cash).toFixed(2));
+    if (rounds <= 0 || amount <= 0) return;
+    setRangeFlash({ amount, rounds, startedAt: performance.now() });
+    if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
+    flashTimer.current = window.setTimeout(() => setRangeFlash(null), 1100);
   }, []);
 
   const commit = useCallback((next: GameState) => {
@@ -82,6 +94,7 @@ export function useGame() {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", onPageHide);
       if (pulseTimer.current !== null) window.clearTimeout(pulseTimer.current);
+      if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
     };
   }, [commit, pulseStroke]);
 
@@ -99,13 +112,20 @@ export function useGame() {
     apply((current) => setLoading(current, !current.isLoading).state);
   }, [apply]);
   const shoot = useCallback(
-    (qty?: number) => apply((current) => shootRounds(current, qty).state),
-    [apply],
+    (qty?: number) => {
+      const before = stateRef.current;
+      const result = shootRounds(before, qty);
+      commit(result.state);
+      if (result.ok) showRangeFlash(before, result.state);
+    },
+    [commit, showRangeFlash],
   );
-  const shootRangeDay = useCallback(
-    () => apply((current) => shootAllCalibers(current).state),
-    [apply],
-  );
+  const shootRangeDay = useCallback(() => {
+    const before = stateRef.current;
+    const result = shootAllCalibers(before);
+    commit(result.state);
+    if (result.ok) showRangeFlash(before, result.state);
+  }, [commit, showRangeFlash]);
   const chooseCaliber = useCallback(
     (id: string) => apply((current) => selectOrBuyCaliber(current, id).state),
     [apply],
@@ -116,15 +136,20 @@ export function useGame() {
   );
   const submitCommand = useCallback(
     (raw: string) => {
-      const result = runCommand(stateRef.current, raw);
+      const before = stateRef.current;
+      const result = runCommand(before, raw);
       if (result.requestReset) {
         setResetOpen(true);
         return;
       }
-      if (raw.trim().toLowerCase().startsWith("pull") && result.ok) pulseStroke();
+      const verb = raw.trim().toLowerCase().split(/\s+/)[0];
+      if ((verb === "pull" || verb === "stroke") && result.ok) pulseStroke();
       commit(result.state);
+      if ((verb === "shoot" || verb === "range") && result.ok) {
+        showRangeFlash(before, result.state);
+      }
     },
-    [commit, pulseStroke],
+    [commit, pulseStroke, showRangeFlash],
   );
   const confirmReset = useCallback(() => {
     resetBootCache();
@@ -145,6 +170,7 @@ export function useGame() {
     setResetOpen,
     confirmReset,
     strokePulse,
+    rangeFlash,
     buy,
     buyMax,
     brass,
