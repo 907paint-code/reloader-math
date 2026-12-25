@@ -1,15 +1,17 @@
 import { MILESTONES, type Milestone, type MilestoneId } from "../data/milestones";
+import { bestPressIndex } from "./empire";
 import { appendLog } from "./state";
 import type { GameState } from "./types";
 
 export function earnedMilestones(state: GameState): MilestoneId[] {
   const earned: MilestoneId[] = [];
+  const pressIndex = bestPressIndex(state);
   if (state.totalLoaded >= 50) earned.push("firstBox");
   if (state.totalNetSaved >= 100) earned.push("reloaderMath");
-  if (state.pressIndex >= 1) earned.push("blueKoolAid");
+  if (pressIndex >= 1) earned.push("blueKoolAid");
   if (state.ownedCalibers.includes("65cm")) earned.push("longRangeClub");
   if (state.ownedCalibers.includes("338lm")) earned.push("magnumBench");
-  if (state.pressIndex >= 4) earned.push("fullAutoDrive");
+  if (pressIndex >= 4) earned.push("fullAutoDrive");
   return earned;
 }
 

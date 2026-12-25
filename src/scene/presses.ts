@@ -414,6 +414,132 @@ export function createDillon(
   };
 }
 
+export function createCamdex(
+  pressIndex: number,
+  caliberId: string,
+  materials: BenchMaterials,
+  cache: Cache,
+): PressRig {
+  const look = getPressLook(pressIndex);
+  const cart = getCartridgeLook(caliberId);
+  const metrics = cartridgeMetrics(cart);
+  const evo = look.stations >= 12;
+  const root = new Group();
+  root.userData.pick = "stroke";
+  const frame = materials.darkSteel;
+  const accent = evo ? materials.estop : materials.copper;
+  const plateR = evo ? 0.175 : 0.162;
+
+  root.add(mesh(new BoxGeometry(0.56, 0.05, 0.34), frame, 0, 0.03, 0));
+  root.add(mesh(new BoxGeometry(0.1, 0.62, 0.12), frame, -0.2, 0.34, -0.04));
+  root.add(mesh(new BoxGeometry(0.1, 0.62, 0.12), frame, 0.2, 0.34, -0.04));
+  root.add(mesh(new BoxGeometry(0.54, 0.07, 0.16), accent, 0, 0.66, -0.02));
+  root.add(mesh(new BoxGeometry(0.5, 0.04, 0.28), materials.aluminum, 0, 0.08, 0.02));
+
+  for (let i = 0; i < 6; i += 1) {
+    addDie(root, materials, -0.15 + i * 0.055, 0.76, -0.02, 0.14);
+  }
+
+  const ram = new Group();
+  ram.position.set(0, 0.06, 0);
+  ram.add(mesh(new CylinderGeometry(0.03, 0.032, 0.24, 16), materials.steel, 0, 0.09, 0));
+  root.add(ram);
+
+  const shellplate = new Group();
+  shellplate.position.set(0, 0.24, 0.02);
+  shellplate.add(mesh(new CylinderGeometry(plateR, plateR, 0.022, 40), materials.brass, 0, 0, 0));
+  shellplate.add(mesh(new CylinderGeometry(0.024, 0.024, 0.03, 16), accent, 0, 0.004, 0));
+  for (let i = 0; i < look.stations; i += 1) {
+    const a = (i / look.stations) * Math.PI * 2 - Math.PI / 2;
+    shellplate.add(
+      mesh(
+        new CylinderGeometry(0.013, 0.013, 0.022, 12),
+        materials.darkSteel,
+        Math.cos(a) * (plateR - 0.034),
+        0.002,
+        Math.sin(a) * (plateR - 0.034),
+      ),
+    );
+  }
+  const stationCases = placeStationCases(shellplate, caliberId, look.stations, materials, cache, plateR - 0.034);
+  ram.add(shellplate);
+
+  const hopper = mesh(new CylinderGeometry(0.055, 0.058, 0.18, 28, 1, true), materials.steel, 0.16, 0.92, -0.04);
+  hopper.material = materials.hopper;
+  hopper.castShadow = false;
+  root.add(hopper);
+  const powderFill = mesh(new CylinderGeometry(0.042, 0.042, 0.11, 18), materials.powder, 0.16, 0.88, -0.04);
+  root.add(powderFill);
+  const powderBar = mesh(new BoxGeometry(0.1, 0.018, 0.04), materials.aluminum, 0.16, 0.74, -0.04);
+  root.add(powderBar);
+  const powderReturn = mesh(new CylinderGeometry(0.005, 0.005, 0.12, 8), materials.steel, 0.22, 0.8, -0.04);
+  root.add(powderReturn);
+
+  root.add(mesh(new CylinderGeometry(0.19, 0.11, 0.12, 28), accent, 0.02, 1.12, -0.12));
+  root.add(mesh(new CylinderGeometry(0.13, 0.13, 0.024, 22), frame, 0.02, 1.19, -0.12));
+  const caseDrop = createCartridgeMesh(caliberId, false, materials, cache);
+  caseDrop.position.set(0.04, 0.98, -0.04);
+  root.add(caseDrop);
+
+  const chute = mesh(new BoxGeometry(0.36, 0.012, 0.06), materials.aluminum, 0.38, 0.18, 0.16);
+  chute.rotation.z = -0.42;
+  chute.rotation.y = 0.28;
+  root.add(chute);
+
+  const eject = createCartridgeMesh(caliberId, true, materials, cache);
+  eject.position.set(plateR + 0.05, 0.26, 0.05);
+  eject.visible = false;
+  root.add(eject);
+
+  const handle = addCurvedHandle(root, materials, accent);
+  handle.position.set(0.22, 0.28, 0.08);
+
+  root.add(mesh(new BoxGeometry(0.18, 0.24, 0.12), materials.aluminum, -0.36, 0.22, 0.1));
+  const led = mesh(new SphereGeometry(0.009, 12, 10), materials.ledOff, -0.428, 0.318, 0.165);
+  root.add(led);
+  root.add(mesh(new CylinderGeometry(0.013, 0.013, 0.014, 14), materials.estop, -0.278, 0.318, 0.165));
+  const rate = evo ? "110 RDS/S" : "72 RDS/S";
+  const readout = mesh(
+    new PlaneGeometry(0.1, 0.03),
+    new MeshStandardMaterial({
+      map: createLabelTexture(rate, "#0d1a12", "#7dcea0"),
+      emissive: 0x14301c,
+      emissiveIntensity: 0.85,
+      roughness: 0.35,
+    }),
+    -0.353,
+    0.28,
+    0.163,
+  );
+  root.add(readout);
+  const crank = new Group();
+  crank.add(mesh(new CylinderGeometry(0.01, 0.01, 0.14, 10), materials.steel, 0.07, 0, 0));
+  crank.children[0].rotation.z = Math.PI / 2;
+  crank.add(mesh(new SphereGeometry(0.016, 10, 8), materials.darkSteel, 0.14, 0, 0));
+  crank.position.set(-0.22, 0.16, 0.08);
+  root.add(crank);
+
+  return {
+    root,
+    ram,
+    handle,
+    shellplate,
+    powderBar,
+    powderFill,
+    powderReturn,
+    caseDrop,
+    eject,
+    led,
+    driveArm: crank,
+    readout,
+    stationCases,
+    stations: look.stations,
+    ramTravel: 0.1 + metrics.caseLen * 0.15,
+    handleRest: -0.2,
+    handlePull: 0.7,
+  };
+}
+
 export function createPressRig(
   pressIndex: number,
   caliberId: string,
@@ -421,6 +547,9 @@ export function createPressRig(
   cache: Cache,
 ): PressRig {
   if (pressIndex <= 0) return createSingleStage(caliberId, materials, cache);
+  if (getPressLook(pressIndex).family === "camdex") {
+    return createCamdex(pressIndex, caliberId, materials, cache);
+  }
   return createDillon(pressIndex, caliberId, materials, cache);
 }
 

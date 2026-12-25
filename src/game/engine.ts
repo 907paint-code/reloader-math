@@ -6,11 +6,20 @@ import {
   type AccessoryId,
 } from "../data/accessories";
 import { CALIBERS, findCaliber, getCaliber, netPerRound } from "../data/calibers";
-import { getPress, nextPress, PRESSES } from "../data/presses";
+import { nextPress, PRESSES } from "../data/presses";
 import { SCROUNGE_BRASS_QTY } from "../data/constants";
 import { fmtDuration, fmtInt, fmtMoney, roundMoney } from "./format";
+import { catchUpEmpire } from "./buildings";
+import {
+  ensureEmpire,
+  pullLegacyToActiveBench,
+  pushActiveBenchToLegacy,
+  sealEmpire,
+  sumLoaded,
+} from "./empire";
+import { getPress } from "../data/presses";
 import { appendLog, createInitialState } from "./state";
-import type { ActionResult, GameState, OfflineReport } from "./types";
+import type { ActionResult, BenchSlot, GameState, OfflineReport } from "./types";
 
 function cloneCounts(map: Record<string, number>): Record<string, number> {
   return { ...map };
@@ -20,8 +29,13 @@ function withCash(state: GameState, cash: number): GameState {
   return { ...state, cash: Math.max(0, roundMoney(cash)) };
 }
 
+function finish(result: ActionResult): ActionResult {
+  return { ...result, state: sealEmpire(result.state) };
+}
+
 export function totalLoadedRounds(state: GameState): number {
-  return CALIBERS.reduce((sum, caliber) => sum + (state.loaded[caliber.id] ?? 0), 0);
+  const loaded = sumLoaded(state);
+  return CALIBERS.reduce((sum, caliber) => sum + (loaded[caliber.id] ?? 0), 0);
 }
 
 export function scroungeQty(state: GameState): number {
@@ -38,70 +52,79 @@ export function rangePayoutMultiplier(state: GameState): number {
 
 export function pendingSavings(state: GameState): number {
   const multiplier = rangePayoutMultiplier(state);
+  const loaded = sumLoaded(state);
   return roundMoney(
     CALIBERS.reduce(
-      (sum, caliber) => sum + (state.loaded[caliber.id] ?? 0) * caliber.factoryPrice * multiplier,
+      (sum, caliber) => sum + (loaded[caliber.id] ?? 0) * caliber.factoryPrice * multiplier,
       0,
     ),
   );
+}
+
+function catchUpBench(bench: BenchSlot, now: number): { bench: BenchSlot; roundsLoaded: number; ranOut: boolean } {
+  const elapsedMs = Math.max(0, now - bench.lastTickAt);
+  const press = getPress(bench.pressIndex);
+  const caliberId = bench.activeCaliberId;
+  const available = bench.supplies[caliberId] ?? 0;
+
+  if (!bench.isLoading) {
+    if (elapsedMs === 0) return { bench, roundsLoaded: 0, ranOut: false };
+    return { bench: { ...bench, lastTickAt: now }, roundsLoaded: 0, ranOut: false };
+  }
+
+  if (available <= 0) {
+    if (elapsedMs === 0) return { bench, roundsLoaded: 0, ranOut: true };
+    return { bench: { ...bench, lastTickAt: now }, roundsLoaded: 0, ranOut: true };
+  }
+
+  if (elapsedMs < press.intervalMs) {
+    return { bench, roundsLoaded: 0, ranOut: false };
+  }
+
+  const ticks = Math.floor(elapsedMs / press.intervalMs);
+  const roundsLoaded = Math.min(available, ticks * press.batchPerTick);
+  const remaining = available - roundsLoaded;
+  const supplies = cloneCounts(bench.supplies);
+  const loaded = cloneCounts(bench.loaded);
+  supplies[caliberId] = remaining;
+  loaded[caliberId] = (loaded[caliberId] ?? 0) + roundsLoaded;
+  return {
+    bench: {
+      ...bench,
+      supplies,
+      loaded,
+      lastTickAt: remaining <= 0 ? now : bench.lastTickAt + ticks * press.intervalMs,
+    },
+    roundsLoaded,
+    ranOut: remaining <= 0,
+  };
 }
 
 export function catchUpLoading(
   state: GameState,
   now = Date.now(),
 ): { state: GameState; roundsLoaded: number; elapsedMs: number; ranOutOfSupplies: boolean } {
-  const elapsedMs = Math.max(0, now - state.lastTickAt);
-  const press = getPress(state.pressIndex);
-  const caliberId = state.activeCaliberId;
-  const available = state.supplies[caliberId] ?? 0;
-
-  if (!state.isLoading) {
-    if (elapsedMs === 0) {
-      return { state, roundsLoaded: 0, elapsedMs, ranOutOfSupplies: false };
-    }
-    return {
-      state: { ...state, lastTickAt: now },
-      roundsLoaded: 0,
-      elapsedMs,
-      ranOutOfSupplies: false,
-    };
-  }
-
-  if (available <= 0) {
-    if (elapsedMs === 0) {
-      return { state, roundsLoaded: 0, elapsedMs, ranOutOfSupplies: true };
-    }
-    return {
-      state: { ...state, lastTickAt: now },
-      roundsLoaded: 0,
-      elapsedMs,
-      ranOutOfSupplies: true,
-    };
-  }
-
-  if (elapsedMs < press.intervalMs) {
-    return { state, roundsLoaded: 0, elapsedMs, ranOutOfSupplies: false };
-  }
-
-  const ticks = Math.floor(elapsedMs / press.intervalMs);
-  const roundsLoaded = Math.min(available, ticks * press.batchPerTick);
-  const remaining = available - roundsLoaded;
-  const supplies = cloneCounts(state.supplies);
-  const loaded = cloneCounts(state.loaded);
-  supplies[caliberId] = remaining;
-  loaded[caliberId] = (loaded[caliberId] ?? 0) + roundsLoaded;
-
+  const pulled = pullLegacyToActiveBench(ensureEmpire(state, now));
+  const elapsedMs = Math.max(0, now - pulled.lastTickAt);
+  let roundsLoaded = 0;
+  let ranOutOfSupplies = false;
+  const benches = pulled.benches.map((bench) => {
+    const result = catchUpBench(bench, now);
+    roundsLoaded += result.roundsLoaded;
+    if (bench.id === pulled.activeBenchId) ranOutOfSupplies = result.ranOut;
+    return result.bench;
+  });
+  const empire = catchUpEmpire({ ...pulled, benches }, now);
+  const next = pushActiveBenchToLegacy({
+    ...empire.state,
+    benches,
+    totalLoaded: pulled.totalLoaded + roundsLoaded,
+  });
   return {
-    state: {
-      ...state,
-      supplies,
-      loaded,
-      totalLoaded: state.totalLoaded + roundsLoaded,
-      lastTickAt: remaining <= 0 ? now : state.lastTickAt + ticks * press.intervalMs,
-    },
+    state: sealEmpire(next),
     roundsLoaded,
     elapsedMs,
-    ranOutOfSupplies: remaining <= 0,
+    ranOutOfSupplies,
   };
 }
 
@@ -110,6 +133,7 @@ export function applyOfflineProgress(
   now = Date.now(),
 ): { state: GameState; report: OfflineReport } {
   const result = catchUpLoading(state, now);
+  const beforeCash = state.cash;
   return {
     state: result.state,
     report: {
@@ -118,6 +142,7 @@ export function applyOfflineProgress(
       caliberId: state.activeCaliberId,
       wasLoading: state.isLoading,
       ranOutOfSupplies: result.ranOutOfSupplies,
+      factoryCash: Math.max(0, roundMoney(result.state.cash - beforeCash)),
     },
   };
 }
@@ -140,10 +165,10 @@ export function welcomeBackMessage(report: OfflineReport): string {
 export function buySupplies(state: GameState, qty: number, now = Date.now()): ActionResult {
   const caught = catchUpLoading(state, now).state;
   if (!Number.isFinite(qty) || qty <= 0) {
-    return {
+    return finish({
       ok: false,
       state: appendLog(caught, "Buy a positive number of rounds, or use buy max.", "warning", now),
-    };
+    });
   }
 
   const caliber = getCaliber(caught.activeCaliberId);
@@ -151,7 +176,7 @@ export function buySupplies(state: GameState, qty: number, now = Date.now()): Ac
   const unitCost = supplyUnitCost(caught, caliber.reloadCost);
   const cost = roundMoney(count * unitCost);
   if (caught.cash + 0.0001 < cost) {
-    return {
+    return finish({
       ok: false,
       state: appendLog(
         caught,
@@ -159,12 +184,12 @@ export function buySupplies(state: GameState, qty: number, now = Date.now()): Ac
         "warning",
         now,
       ),
-    };
+    });
   }
 
   const supplies = cloneCounts(caught.supplies);
   supplies[caliber.id] = (supplies[caliber.id] ?? 0) + count;
-  return {
+  return finish({
     ok: true,
     state: appendLog(
       {
@@ -176,7 +201,7 @@ export function buySupplies(state: GameState, qty: number, now = Date.now()): Ac
       "neutral",
       now,
     ),
-  };
+  });
 }
 
 export function buyMaxSupplies(state: GameState, now = Date.now()): ActionResult {
@@ -184,7 +209,7 @@ export function buyMaxSupplies(state: GameState, now = Date.now()): ActionResult
   const caliber = getCaliber(caught.activeCaliberId);
   const maxQty = Math.floor((caught.cash + 0.0001) / supplyUnitCost(caught, caliber.reloadCost));
   if (maxQty <= 0) {
-    return {
+    return finish({
       ok: false,
       state: appendLog(
         caught,
@@ -192,7 +217,7 @@ export function buyMaxSupplies(state: GameState, now = Date.now()): ActionResult
         "warning",
         now,
       ),
-    };
+    });
   }
   return buySupplies(caught, maxQty, now);
 }
@@ -204,7 +229,7 @@ export function scroungeBrass(state: GameState, now = Date.now()): ActionResult 
   const hadNone = (supplies[caliber.id] ?? 0) <= 0;
   const qty = scroungeQty(caught);
   supplies[caliber.id] = (supplies[caliber.id] ?? 0) + qty;
-  return {
+  return finish({
     ok: true,
     state: appendLog(
       {
@@ -216,7 +241,7 @@ export function scroungeBrass(state: GameState, now = Date.now()): ActionResult 
       "neutral",
       now,
     ),
-  };
+  });
 }
 
 export function pullStroke(state: GameState, now = Date.now()): ActionResult {
@@ -225,7 +250,7 @@ export function pullStroke(state: GameState, now = Date.now()): ActionResult {
   const caliber = getCaliber(caught.activeCaliberId);
   const available = caught.supplies[caliber.id] ?? 0;
   if (available <= 0) {
-    return {
+    return finish({
       ok: false,
       state: appendLog(
         caught,
@@ -233,7 +258,7 @@ export function pullStroke(state: GameState, now = Date.now()): ActionResult {
         "warning",
         now,
       ),
-    };
+    });
   }
 
   const count = Math.min(available, press.batchPerTick);
@@ -242,7 +267,7 @@ export function pullStroke(state: GameState, now = Date.now()): ActionResult {
   supplies[caliber.id] = available - count;
   loaded[caliber.id] = (loaded[caliber.id] ?? 0) + count;
 
-  return {
+  return finish({
     ok: true,
     state: {
       ...caught,
@@ -251,7 +276,7 @@ export function pullStroke(state: GameState, now = Date.now()): ActionResult {
       totalLoaded: caught.totalLoaded + count,
       lastTickAt: now,
     },
-  };
+  });
 }
 
 export function setLoading(state: GameState, isLoading: boolean, now = Date.now()): ActionResult {
@@ -259,9 +284,9 @@ export function setLoading(state: GameState, isLoading: boolean, now = Date.now(
   const caliber = getCaliber(caught.activeCaliberId);
   const press = getPress(caught.pressIndex);
   if (caught.isLoading === isLoading) {
-    return { ok: true, state: caught };
+    return finish({ ok: true, state: caught });
   }
-  return {
+  return finish({
     ok: true,
     state: appendLog(
       { ...caught, isLoading, lastTickAt: now },
@@ -271,7 +296,7 @@ export function setLoading(state: GameState, isLoading: boolean, now = Date.now(
       "neutral",
       now,
     ),
-  };
+  });
 }
 
 export function shootRounds(
@@ -283,7 +308,7 @@ export function shootRounds(
   const caliber = getCaliber(caught.activeCaliberId);
   const available = caught.loaded[caliber.id] ?? 0;
   if (available <= 0) {
-    return {
+    return finish({
       ok: false,
       state: appendLog(
         caught,
@@ -291,15 +316,15 @@ export function shootRounds(
         "warning",
         now,
       ),
-    };
+    });
   }
 
   const qty = requestedQty == null ? available : Math.min(available, Math.floor(requestedQty));
   if (qty <= 0) {
-    return {
+    return finish({
       ok: false,
       state: appendLog(caught, "Shoot a positive number of rounds.", "warning", now),
-    };
+    });
   }
 
   const multiplier = rangePayoutMultiplier(caught);
@@ -308,7 +333,7 @@ export function shootRounds(
   const loaded = cloneCounts(caught.loaded);
   loaded[caliber.id] = available - qty;
 
-  return {
+  return finish({
     ok: true,
     state: appendLog(
       {
@@ -321,7 +346,7 @@ export function shootRounds(
       "success",
       now,
     ),
-  };
+  });
 }
 
 export function shootAllCalibers(state: GameState, now = Date.now()): ActionResult {
@@ -330,17 +355,22 @@ export function shootAllCalibers(state: GameState, now = Date.now()): ActionResu
   let totalRds = 0;
   let totalPayout = 0;
   let totalNet = 0;
-  for (const caliber of CALIBERS) {
-    const qty = caught.loaded[caliber.id] ?? 0;
-    if (qty > 0) {
-      totalRds += qty;
-      totalPayout += qty * caliber.factoryPrice * multiplier;
-      totalNet += qty * netPerRound(caliber) * multiplier;
+  const benches = caught.benches.map((bench) => {
+    const loaded = { ...bench.loaded };
+    for (const caliber of CALIBERS) {
+      const qty = loaded[caliber.id] ?? 0;
+      if (qty > 0) {
+        totalRds += qty;
+        totalPayout += qty * caliber.factoryPrice * multiplier;
+        totalNet += qty * netPerRound(caliber) * multiplier;
+        loaded[caliber.id] = 0;
+      }
     }
-  }
+    return { ...bench, loaded };
+  });
 
   if (totalRds === 0) {
-    return {
+    return finish({
       ok: false,
       state: appendLog(
         caught,
@@ -348,7 +378,7 @@ export function shootAllCalibers(state: GameState, now = Date.now()): ActionResu
         "warning",
         now,
       ),
-    };
+    });
   }
 
   const payoutRounded = roundMoney(totalPayout);
@@ -356,11 +386,12 @@ export function shootAllCalibers(state: GameState, now = Date.now()): ActionResu
   const loaded: Record<string, number> = {};
   for (const caliber of CALIBERS) loaded[caliber.id] = 0;
 
-  return {
+  return finish({
     ok: true,
     state: appendLog(
       {
         ...withCash(caught, caught.cash + payoutRounded),
+        benches,
         loaded,
         totalShot: caught.totalShot + totalRds,
         totalNetSaved: roundMoney(caught.totalNetSaved + netRounded),
@@ -369,7 +400,7 @@ export function shootAllCalibers(state: GameState, now = Date.now()): ActionResu
       "success",
       now,
     ),
-  };
+  });
 }
 
 export function selectOrBuyCaliber(
@@ -380,17 +411,17 @@ export function selectOrBuyCaliber(
   const caught = catchUpLoading(state, now).state;
   const caliber = CALIBERS.find((entry) => entry.id === caliberId);
   if (!caliber) {
-    return {
+    return finish({
       ok: false,
       state: appendLog(caught, "Unknown caliber.", "warning", now),
-    };
+    });
   }
 
   if (caught.ownedCalibers.includes(caliber.id)) {
     if (caught.activeCaliberId === caliber.id) {
-      return { ok: true, state: caught };
+      return finish({ ok: true, state: caught });
     }
-    return {
+    return finish({
       ok: true,
       state: appendLog(
         { ...caught, activeCaliberId: caliber.id, lastTickAt: now },
@@ -398,11 +429,11 @@ export function selectOrBuyCaliber(
         "neutral",
         now,
       ),
-    };
+    });
   }
 
   if (caught.pressIndex < caliber.minPressIndex) {
-    return {
+    return finish({
       ok: false,
       state: appendLog(
         caught,
@@ -410,11 +441,11 @@ export function selectOrBuyCaliber(
         "warning",
         now,
       ),
-    };
+    });
   }
 
   if (caught.cash + 0.0001 < caliber.dieCost) {
-    return {
+    return finish({
       ok: false,
       state: appendLog(
         caught,
@@ -422,10 +453,10 @@ export function selectOrBuyCaliber(
         "warning",
         now,
       ),
-    };
+    });
   }
 
-  return {
+  return finish({
     ok: true,
     state: appendLog(
       {
@@ -438,20 +469,20 @@ export function selectOrBuyCaliber(
       "success",
       now,
     ),
-  };
+  });
 }
 
 export function buyNextPress(state: GameState, now = Date.now()): ActionResult {
   const caught = catchUpLoading(state, now).state;
   const upcoming = nextPress(caught.pressIndex);
   if (!upcoming) {
-    return {
+    return finish({
       ok: false,
-      state: appendLog(caught, "You already own the Dillon 1050 with Auto-Drive.", "success", now),
-    };
+      state: appendLog(caught, "This bench already runs the Camdex Evolution.", "success", now),
+    });
   }
   if (caught.cash + 0.0001 < upcoming.cost) {
-    return {
+    return finish({
       ok: false,
       state: appendLog(
         caught,
@@ -459,10 +490,10 @@ export function buyNextPress(state: GameState, now = Date.now()): ActionResult {
         "warning",
         now,
       ),
-    };
+    });
   }
 
-  return {
+  return finish({
     ok: true,
     state: appendLog(
       {
@@ -474,7 +505,7 @@ export function buyNextPress(state: GameState, now = Date.now()): ActionResult {
       "success",
       now,
     ),
-  };
+  });
 }
 
 export function buyAccessory(
@@ -485,7 +516,7 @@ export function buyAccessory(
   const caught = catchUpLoading(state, now).state;
   const accessory = query ? findAccessory(query) : nextAccessory(caught.accessories);
   if (!accessory) {
-    return {
+    return finish({
       ok: false,
       state: appendLog(
         caught,
@@ -495,16 +526,16 @@ export function buyAccessory(
         query ? "warning" : "success",
         now,
       ),
-    };
+    });
   }
   if (caught.accessories[accessory.id]) {
-    return {
+    return finish({
       ok: false,
       state: appendLog(caught, `${accessory.name} is already on the bench.`, "warning", now),
-    };
+    });
   }
   if (caught.cash + 0.0001 < accessory.cost) {
-    return {
+    return finish({
       ok: false,
       state: appendLog(
         caught,
@@ -512,9 +543,9 @@ export function buyAccessory(
         "warning",
         now,
       ),
-    };
+    });
   }
-  return {
+  return finish({
     ok: true,
     state: appendLog(
       {
@@ -525,7 +556,7 @@ export function buyAccessory(
       "success",
       now,
     ),
-  };
+  });
 }
 
 export function resolveAccessoryQuery(query: string) {

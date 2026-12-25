@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { CALIBERS, getCaliber, netPerRound } from "./data/calibers";
 import { PRESSES, getPress, nextPress } from "./data/presses";
 import { BenchViewport } from "./components/BenchViewport";
+import { BuildingsPanel } from "./components/BuildingsPanel";
+import { ReloadingRoom } from "./components/ReloadingRoom";
 import { ResetDialog } from "./components/ResetDialog";
 import { WelcomeBanner } from "./components/WelcomeBanner";
 import { fmtInt, fmtMoney } from "./game/format";
@@ -97,7 +99,7 @@ export default function App() {
               {theme.resolved === "dark" ? "Light" : "Dark"} mode
             </button>
             <nav className="tabs" aria-label="Bench sections">
-              {(["bench", "calibers", "presses", "log"] as const).map((tab) => (
+              {(["bench", "calibers", "presses", "buildings", "log"] as const).map((tab) => (
                 <button
                   key={tab}
                   type="button"
@@ -110,7 +112,9 @@ export default function App() {
                       ? "Calibers"
                       : tab === "presses"
                         ? "Presses"
-                        : "Log"}
+                        : tab === "buildings"
+                          ? "Buildings"
+                          : "Log"}
                 </button>
               ))}
             </nav>
@@ -134,6 +138,13 @@ export default function App() {
           onPull={game.pull}
           onScrounge={game.brass}
           onShoot={() => game.shoot()}
+        />
+
+        <ReloadingRoom
+          state={game.state}
+          onSelectBench={game.selectBench}
+          onToggleBench={game.toggleBench}
+          onAddBench={game.addBench}
         />
 
         <section className="hud-strip">
@@ -162,7 +173,7 @@ export default function App() {
         <section className="card upgrade">
           <div className="upgrade-row">
             <div>
-              <h2>{upcoming ? `Next Upgrade: ${upcoming.name}` : "Bench Maxed: Dillon 1050 + Auto-Drive"}</h2>
+              <h2>{upcoming ? `Next Upgrade: ${upcoming.name}` : "Bench Maxed: Camdex Evolution"}</h2>
               <p className="muted">
                 {upcoming
                   ? `${upcoming.stations} · ${upcoming.roundsPerSecond} rds/sec`
@@ -368,10 +379,27 @@ export default function App() {
           </section>
         ) : null}
 
+        {game.tab === "buildings" ? (
+          <BuildingsPanel
+            state={game.state}
+            onBuild={game.build}
+            onAddBench={game.addBench}
+            onSelectBench={(benchId) => {
+              game.selectBench(benchId);
+              game.setTab("bench");
+            }}
+            onToggleBench={game.toggleBench}
+            onUnlockTier={game.unlockTier}
+            onToggleFactory={game.toggleFactory}
+            onToggleRefinery={game.toggleRefinery}
+            onToggleNuke={game.toggleNuke}
+          />
+        ) : null}
+
         {game.tab === "presses" ? (
           <section className="card">
             <h2>Press Progression</h2>
-            <p className="muted">Work your way from a single stage up to a motorized Dillon 1050.</p>
+            <p className="muted">Work your way from a single stage through the Dillon line and into Camdex machines.</p>
             <div className="stack">
               {PRESSES.map((entry, index) => {
                 const owned = index <= game.state.pressIndex;
@@ -458,7 +486,7 @@ export default function App() {
             <input
               value={command}
               onChange={(event) => setCommand(event.target.value)}
-              placeholder="buy 100, load, shoot, upgrade, help"
+              placeholder="buy 100, load, build room, factory, help"
               aria-label="Bench command"
               autoComplete="off"
               spellCheck={false}

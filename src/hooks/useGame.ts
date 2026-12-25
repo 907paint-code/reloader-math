@@ -15,6 +15,18 @@ import {
   shootAllCalibers,
   shootRounds,
 } from "../game/engine";
+import {
+  buyExtraBench,
+  focusBench,
+  setBenchLoading,
+  setFactoryRunning,
+  setNukeRunning,
+  setRefineryRunning,
+  unlockBuilding,
+  unlockFactoryTier,
+} from "../game/buildings";
+import { empireNeedsTick } from "../game/empire";
+import type { BuildingId } from "../data/buildings";
 import { applyMilestones } from "../game/milestones";
 import type { BenchTab, GameState } from "../game/types";
 import type { Milestone } from "../data/milestones";
@@ -78,10 +90,18 @@ export function useGame() {
   useEffect(() => {
     const tick = () => {
       const current = stateRef.current;
-      if (!current.isLoading) return;
+      if (!empireNeedsTick(current)) return;
       const beforeLoaded = current.totalLoaded;
       const next = catchUpLoading(current, Date.now()).state;
-      if (next !== current) {
+      const changed =
+        next.cash !== current.cash ||
+        next.totalLoaded !== current.totalLoaded ||
+        next.lastTickAt !== current.lastTickAt ||
+        next.fuelRods !== current.fuelRods ||
+        next.deterrentUnits !== current.deterrentUnits ||
+        next.contractLastPayoutAt !== current.contractLastPayoutAt ||
+        next.factoryLines.some((line, index) => line.produced !== current.factoryLines[index]?.produced);
+      if (changed) {
         if (next.totalLoaded > beforeLoaded) pulseStroke();
         commit(next);
       }
@@ -150,6 +170,56 @@ export function useGame() {
     (id: string) => apply((current) => buyAccessory(current, id).state),
     [apply],
   );
+  const build = useCallback(
+    (id: BuildingId) => apply((current) => unlockBuilding(catchUpLoading(current).state, id).state),
+    [apply],
+  );
+  const addBench = useCallback(
+    () => apply((current) => buyExtraBench(catchUpLoading(current).state).state),
+    [apply],
+  );
+  const selectBench = useCallback(
+    (benchId: number) => apply((current) => focusBench(catchUpLoading(current).state, benchId).state),
+    [apply],
+  );
+  const toggleBench = useCallback(
+    (benchId: number) =>
+      apply((current) => {
+        const caught = catchUpLoading(current).state;
+        const bench = caught.benches.find((entry) => entry.id === benchId);
+        return setBenchLoading(caught, benchId, !bench?.isLoading).state;
+      }),
+    [apply],
+  );
+  const unlockTier = useCallback(
+    (tierId: string) => apply((current) => unlockFactoryTier(catchUpLoading(current).state, tierId).state),
+    [apply],
+  );
+  const toggleFactory = useCallback(
+    (tierId: string) =>
+      apply((current) => {
+        const caught = catchUpLoading(current).state;
+        const line = caught.factoryLines.find((entry) => entry.tierId === tierId);
+        return setFactoryRunning(caught, tierId, !line?.running).state;
+      }),
+    [apply],
+  );
+  const toggleRefinery = useCallback(
+    () =>
+      apply((current) => {
+        const caught = catchUpLoading(current).state;
+        return setRefineryRunning(caught, !caught.refineryRunning).state;
+      }),
+    [apply],
+  );
+  const toggleNuke = useCallback(
+    () =>
+      apply((current) => {
+        const caught = catchUpLoading(current).state;
+        return setNukeRunning(caught, !caught.nukeRunning).state;
+      }),
+    [apply],
+  );
   const submitCommand = useCallback(
     (raw: string) => {
       const before = stateRef.current;
@@ -198,6 +268,14 @@ export function useGame() {
     chooseCaliber,
     upgradePress,
     upgradeAccessory,
+    build,
+    addBench,
+    selectBench,
+    toggleBench,
+    unlockTier,
+    toggleFactory,
+    toggleRefinery,
+    toggleNuke,
     submitCommand,
   };
 }

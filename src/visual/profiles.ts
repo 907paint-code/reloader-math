@@ -92,7 +92,7 @@ export function getCartridgeLook(caliberId: string): CartridgeLook {
 
 export interface PressLook {
   id: string;
-  family: "single" | "dillon";
+  family: "single" | "dillon" | "camdex";
   stations: number;
   casefeeder: boolean;
   swager: boolean;
@@ -141,6 +141,24 @@ export const PRESS_LOOKS: PressLook[] = [
     id: "1050auto",
     family: "dillon",
     stations: 8,
+    casefeeder: true,
+    swager: true,
+    autoDrive: true,
+    catchStyle: "can",
+  },
+  {
+    id: "camdex7",
+    family: "camdex",
+    stations: 10,
+    casefeeder: true,
+    swager: true,
+    autoDrive: true,
+    catchStyle: "can",
+  },
+  {
+    id: "camdexEvo",
+    family: "camdex",
+    stations: 12,
     casefeeder: true,
     swager: true,
     autoDrive: true,
