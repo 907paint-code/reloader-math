@@ -10,6 +10,7 @@ export interface BenchMaterials {
   copper: MeshStandardMaterial;
   steel: MeshStandardMaterial;
   darkSteel: MeshStandardMaterial;
+  aluminum: MeshStandardMaterial;
   greenIron: MeshStandardMaterial;
   dillonBlue: MeshStandardMaterial;
   dillonBlueDark: MeshStandardMaterial;
@@ -20,55 +21,68 @@ export interface BenchMaterials {
   powder: MeshStandardMaterial;
   hopper: MeshPhysicalMaterial;
   primer: MeshStandardMaterial;
+  primerTip: MeshStandardMaterial;
   redTip: MeshStandardMaterial;
   ledOn: MeshStandardMaterial;
   ledOff: MeshStandardMaterial;
   rubber: MeshStandardMaterial;
   paper: MeshStandardMaterial;
+  dirt: MeshStandardMaterial;
+  timber: MeshStandardMaterial;
+  splash: MeshStandardMaterial;
+  estop: MeshStandardMaterial;
+  jugBlack: MeshStandardMaterial;
+  jugRed: MeshStandardMaterial;
+  jugGreen: MeshStandardMaterial;
 }
 
 export function createBenchMaterials(woodMap: Texture, pegMap: Texture): BenchMaterials {
-  return {
+  const materials: BenchMaterials = {
     brass: new MeshStandardMaterial({
-      color: 0xc9a24a,
-      metalness: 0.92,
-      roughness: 0.26,
+      color: 0xd8b24c,
+      metalness: 0.88,
+      roughness: 0.22,
     }),
     copper: new MeshStandardMaterial({
-      color: 0xc47842,
-      metalness: 0.86,
-      roughness: 0.3,
+      color: 0xd1773c,
+      metalness: 0.85,
+      roughness: 0.24,
     }),
     steel: new MeshStandardMaterial({
-      color: 0xc5ced6,
+      color: 0xcfd6de,
       metalness: 0.9,
-      roughness: 0.24,
+      roughness: 0.25,
     }),
     darkSteel: new MeshStandardMaterial({
       color: 0x4a525a,
       metalness: 0.82,
       roughness: 0.34,
     }),
+    aluminum: new MeshStandardMaterial({
+      color: 0xb7c0c8,
+      metalness: 0.86,
+      roughness: 0.28,
+    }),
     greenIron: new MeshStandardMaterial({
-      color: 0x2c5a38,
-      metalness: 0.38,
-      roughness: 0.52,
+      color: 0x2f6a3c,
+      metalness: 0.22,
+      roughness: 0.58,
     }),
     dillonBlue: new MeshStandardMaterial({
-      color: 0x1d5aa6,
-      metalness: 0.28,
-      roughness: 0.4,
+      color: 0x1652a8,
+      metalness: 0.24,
+      roughness: 0.42,
     }),
     dillonBlueDark: new MeshStandardMaterial({
-      color: 0x143e78,
-      metalness: 0.32,
-      roughness: 0.44,
+      color: 0x123f82,
+      metalness: 0.28,
+      roughness: 0.46,
     }),
     wood: new MeshStandardMaterial({
       map: woodMap,
       color: 0xffffff,
       metalness: 0.04,
-      roughness: 0.74,
+      roughness: 0.72,
     }),
     pegboard: new MeshStandardMaterial({
       map: pegMap,
@@ -87,23 +101,28 @@ export function createBenchMaterials(woodMap: Texture, pegMap: Texture): BenchMa
       roughness: 0.58,
     }),
     powder: new MeshStandardMaterial({
-      color: 0x3a3428,
-      metalness: 0.05,
-      roughness: 0.92,
+      color: 0x4a463c,
+      metalness: 0.04,
+      roughness: 0.94,
     }),
     hopper: new MeshPhysicalMaterial({
-      color: 0xd7e6f2,
-      metalness: 0.05,
-      roughness: 0.12,
-      transmission: 0.72,
-      thickness: 0.04,
+      color: 0xe7f2fa,
+      metalness: 0.02,
+      roughness: 0.08,
+      transmission: 0.86,
+      thickness: 0.05,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.42,
     }),
     primer: new MeshStandardMaterial({
       color: 0xd4b56a,
       metalness: 0.78,
       roughness: 0.32,
+    }),
+    primerTip: new MeshStandardMaterial({
+      color: 0x2f6fd0,
+      metalness: 0.2,
+      roughness: 0.4,
     }),
     redTip: new MeshStandardMaterial({
       color: 0xc62828,
@@ -113,7 +132,7 @@ export function createBenchMaterials(woodMap: Texture, pegMap: Texture): BenchMa
     ledOn: new MeshStandardMaterial({
       color: 0x3dcc6e,
       emissive: new Color(0x2adf6a),
-      emissiveIntensity: 1.6,
+      emissiveIntensity: 1.8,
       metalness: 0.2,
       roughness: 0.3,
     }),
@@ -125,7 +144,7 @@ export function createBenchMaterials(woodMap: Texture, pegMap: Texture): BenchMa
       roughness: 0.4,
     }),
     rubber: new MeshStandardMaterial({
-      color: 0x2a2118,
+      color: 0x1a1612,
       metalness: 0.05,
       roughness: 0.88,
     }),
@@ -134,7 +153,54 @@ export function createBenchMaterials(woodMap: Texture, pegMap: Texture): BenchMa
       metalness: 0.02,
       roughness: 0.8,
     }),
+    dirt: new MeshStandardMaterial({
+      color: 0x6b5340,
+      metalness: 0.02,
+      roughness: 0.95,
+    }),
+    timber: new MeshStandardMaterial({
+      color: 0x7a5230,
+      metalness: 0.04,
+      roughness: 0.78,
+    }),
+    splash: new MeshStandardMaterial({
+      color: 0xffb347,
+      emissive: new Color(0xff8a1f),
+      emissiveIntensity: 1.4,
+      metalness: 0.1,
+      roughness: 0.4,
+    }),
+    estop: new MeshStandardMaterial({
+      color: 0xc62828,
+      metalness: 0.18,
+      roughness: 0.4,
+    }),
+    jugBlack: new MeshStandardMaterial({
+      color: 0x1c1c1c,
+      metalness: 0.08,
+      roughness: 0.55,
+    }),
+    jugRed: new MeshStandardMaterial({
+      color: 0x8a2424,
+      metalness: 0.08,
+      roughness: 0.55,
+    }),
+    jugGreen: new MeshStandardMaterial({
+      color: 0x2d5a34,
+      metalness: 0.08,
+      roughness: 0.55,
+    }),
   };
+
+  for (const material of Object.values(materials)) {
+    if ("envMapIntensity" in material) {
+      material.envMapIntensity = 1.15;
+    }
+  }
+  materials.brass.envMapIntensity = 1.7;
+  materials.copper.envMapIntensity = 1.55;
+  materials.steel.envMapIntensity = 1.6;
+  return materials;
 }
 
 export function disposeMaterials(materials: BenchMaterials): void {

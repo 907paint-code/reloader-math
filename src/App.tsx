@@ -5,7 +5,14 @@ import { BenchViewport } from "./components/BenchViewport";
 import { ResetDialog } from "./components/ResetDialog";
 import { WelcomeBanner } from "./components/WelcomeBanner";
 import { fmtInt, fmtMoney } from "./game/format";
-import { pendingSavings, totalLoadedRounds } from "./game/engine";
+import { ACCESSORIES } from "./data/accessories";
+import {
+  pendingSavings,
+  rangePayoutMultiplier,
+  scroungeQty,
+  supplyUnitCost,
+  totalLoadedRounds,
+} from "./game/engine";
 import { playRangePing, playUpgradeChime } from "./game/sound";
 import { useGame } from "./hooks/useGame";
 import { useTheme } from "./hooks/useTheme";
@@ -22,6 +29,9 @@ export default function App() {
   const loaded = game.state.loaded[caliber.id] ?? 0;
   const loadedAll = totalLoadedRounds(game.state);
   const pendingAll = pendingSavings(game.state);
+  const unitCost = supplyUnitCost(game.state, caliber.reloadCost);
+  const payoutEach = caliber.factoryPrice * rangePayoutMultiplier(game.state);
+  const brassQty = scroungeQty(game.state);
   const progressPct = upcoming
     ? Math.min(100, Math.round((game.state.cash / upcoming.cost) * 100))
     : 100;
@@ -118,6 +128,8 @@ export default function App() {
           running={game.state.isLoading}
           strokePulse={game.strokePulse}
           rangeFlash={game.rangeFlash}
+          ownedCalibers={game.state.ownedCalibers}
+          accessories={game.state.accessories}
           onPull={game.pull}
         />
 
@@ -201,11 +213,11 @@ export default function App() {
               <div className="subsection">
                 <div className="card-head">
                   <h3>Buy {caliber.shortName} Supplies</h3>
-                  <span className="muted">{fmtMoney(caliber.reloadCost)}/rd</span>
+                  <span className="muted">{fmtMoney(unitCost)}/rd</span>
                 </div>
                 <div className="btn-row">
                   {[50, 100, 500].map((qty) => {
-                    const cost = qty * caliber.reloadCost;
+                    const cost = qty * unitCost;
                     return (
                       <button
                         key={qty}
@@ -222,12 +234,12 @@ export default function App() {
                     type="button"
                     className="btn"
                     onClick={game.buyMax}
-                    disabled={game.state.cash < caliber.reloadCost}
+                    disabled={game.state.cash < unitCost}
                   >
                     Buy Max
                   </button>
                   <button type="button" className="btn" onClick={game.brass}>
-                    Scrounge Brass (+10)
+                    Scrounge Brass (+{brassQty})
                   </button>
                 </div>
               </div>
@@ -236,7 +248,7 @@ export default function App() {
             <article className="card">
               <div className="card-head">
                 <h2>Shoot at the Range</h2>
-                <span className="good">Collect {fmtMoney(caliber.factoryPrice)}/rd</span>
+                <span className="good">Collect {fmtMoney(payoutEach)}/rd</span>
               </div>
               <div className="range-panel">
                 <p>
@@ -248,7 +260,7 @@ export default function App() {
                   <span>
                     Ready in {caliber.shortName} can: <strong>{fmtInt(loaded)} rds</strong>
                   </span>
-                  <strong className="good">{fmtMoney(loaded * caliber.factoryPrice)}</strong>
+                  <strong className="good">{fmtMoney(loaded * payoutEach)}</strong>
                 </div>
               </div>
               <div className="btn-row">
@@ -264,7 +276,7 @@ export default function App() {
                   onClick={() => game.shoot()}
                   disabled={loaded <= 0}
                 >
-                  Shoot All {caliber.shortName} ({fmtMoney(loaded * caliber.factoryPrice)})
+                  Shoot All {caliber.shortName} ({fmtMoney(loaded * payoutEach)})
                 </button>
               </div>
               {loadedAll > loaded ? (
@@ -396,6 +408,36 @@ export default function App() {
                 );
               })}
             </div>
+            <div className="subsection">
+              <h2>Bench Upgrades</h2>
+              <p className="muted">Shop gear that changes the bench and the range, without rewriting press math.</p>
+              <div className="stack">
+                {ACCESSORIES.map((entry) => {
+                  const owned = game.state.accessories[entry.id];
+                  const canBuy = !owned && game.state.cash + 0.0001 >= entry.cost;
+                  return (
+                    <div key={entry.id} className={`list-row${owned ? " is-active" : ""}`}>
+                      <div>
+                        <h3>{entry.name}</h3>
+                        <p className="fine">{entry.note}</p>
+                      </div>
+                      {owned ? (
+                        <span className="good">Installed</span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          disabled={!canBuy}
+                          onClick={() => game.upgradeAccessory(entry.id)}
+                        >
+                          Buy ({fmtMoney(entry.cost)})
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </section>
         ) : null}
 
@@ -410,7 +452,7 @@ export default function App() {
             <input
               value={command}
               onChange={(event) => setCommand(event.target.value)}
-              placeholder="buy 100, load, shoot, help"
+              placeholder="buy 100, load, shoot, upgrade, help"
               aria-label="Bench command"
               autoComplete="off"
               spellCheck={false}

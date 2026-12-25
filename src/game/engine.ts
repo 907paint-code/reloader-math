@@ -1,3 +1,10 @@
+import {
+  ACCESSORIES,
+  findAccessory,
+  getAccessory,
+  nextAccessory,
+  type AccessoryId,
+} from "../data/accessories";
 import { CALIBERS, findCaliber, getCaliber, netPerRound } from "../data/calibers";
 import { getPress, nextPress, PRESSES } from "../data/presses";
 import { SCROUNGE_BRASS_QTY } from "../data/constants";
@@ -17,10 +24,23 @@ export function totalLoadedRounds(state: GameState): number {
   return CALIBERS.reduce((sum, caliber) => sum + (state.loaded[caliber.id] ?? 0), 0);
 }
 
+export function scroungeQty(state: GameState): number {
+  return state.accessories.tumbler ? 35 : SCROUNGE_BRASS_QTY;
+}
+
+export function supplyUnitCost(state: GameState, reloadCost: number): number {
+  return state.accessories.bulkRack ? reloadCost * 0.9 : reloadCost;
+}
+
+export function rangePayoutMultiplier(state: GameState): number {
+  return state.accessories.steelRack ? 1.1 : 1;
+}
+
 export function pendingSavings(state: GameState): number {
+  const multiplier = rangePayoutMultiplier(state);
   return roundMoney(
     CALIBERS.reduce(
-      (sum, caliber) => sum + (state.loaded[caliber.id] ?? 0) * caliber.factoryPrice,
+      (sum, caliber) => sum + (state.loaded[caliber.id] ?? 0) * caliber.factoryPrice * multiplier,
       0,
     ),
   );
@@ -128,7 +148,8 @@ export function buySupplies(state: GameState, qty: number, now = Date.now()): Ac
 
   const caliber = getCaliber(caught.activeCaliberId);
   const count = Math.floor(qty);
-  const cost = roundMoney(count * caliber.reloadCost);
+  const unitCost = supplyUnitCost(caught, caliber.reloadCost);
+  const cost = roundMoney(count * unitCost);
   if (caught.cash + 0.0001 < cost) {
     return {
       ok: false,
@@ -161,7 +182,7 @@ export function buySupplies(state: GameState, qty: number, now = Date.now()): Ac
 export function buyMaxSupplies(state: GameState, now = Date.now()): ActionResult {
   const caught = catchUpLoading(state, now).state;
   const caliber = getCaliber(caught.activeCaliberId);
-  const maxQty = Math.floor((caught.cash + 0.0001) / caliber.reloadCost);
+  const maxQty = Math.floor((caught.cash + 0.0001) / supplyUnitCost(caught, caliber.reloadCost));
   if (maxQty <= 0) {
     return {
       ok: false,
@@ -181,7 +202,8 @@ export function scroungeBrass(state: GameState, now = Date.now()): ActionResult 
   const caliber = getCaliber(caught.activeCaliberId);
   const supplies = cloneCounts(caught.supplies);
   const hadNone = (supplies[caliber.id] ?? 0) <= 0;
-  supplies[caliber.id] = (supplies[caliber.id] ?? 0) + SCROUNGE_BRASS_QTY;
+  const qty = scroungeQty(caught);
+  supplies[caliber.id] = (supplies[caliber.id] ?? 0) + qty;
   return {
     ok: true,
     state: appendLog(
@@ -190,7 +212,7 @@ export function scroungeBrass(state: GameState, now = Date.now()): ActionResult 
         supplies,
         lastTickAt: caught.isLoading && hadNone ? now : caught.lastTickAt,
       },
-      `Scrounged range brass & spare bench parts — added ${SCROUNGE_BRASS_QTY} free ${caliber.shortName} rounds to supplies.`,
+      `Scrounged range brass & spare bench parts — added ${qty} free ${caliber.shortName} rounds to supplies.`,
       "neutral",
       now,
     ),
@@ -280,8 +302,9 @@ export function shootRounds(
     };
   }
 
-  const factoryValue = roundMoney(qty * caliber.factoryPrice);
-  const netGain = roundMoney(qty * netPerRound(caliber));
+  const multiplier = rangePayoutMultiplier(caught);
+  const factoryValue = roundMoney(qty * caliber.factoryPrice * multiplier);
+  const netGain = roundMoney(qty * netPerRound(caliber) * multiplier);
   const loaded = cloneCounts(caught.loaded);
   loaded[caliber.id] = available - qty;
 
@@ -303,6 +326,7 @@ export function shootRounds(
 
 export function shootAllCalibers(state: GameState, now = Date.now()): ActionResult {
   const caught = catchUpLoading(state, now).state;
+  const multiplier = rangePayoutMultiplier(caught);
   let totalRds = 0;
   let totalPayout = 0;
   let totalNet = 0;
@@ -310,8 +334,8 @@ export function shootAllCalibers(state: GameState, now = Date.now()): ActionResu
     const qty = caught.loaded[caliber.id] ?? 0;
     if (qty > 0) {
       totalRds += qty;
-      totalPayout += qty * caliber.factoryPrice;
-      totalNet += qty * netPerRound(caliber);
+      totalPayout += qty * caliber.factoryPrice * multiplier;
+      totalNet += qty * netPerRound(caliber) * multiplier;
     }
   }
 
@@ -451,6 +475,65 @@ export function buyNextPress(state: GameState, now = Date.now()): ActionResult {
       now,
     ),
   };
+}
+
+export function buyAccessory(
+  state: GameState,
+  query = "",
+  now = Date.now(),
+): ActionResult {
+  const caught = catchUpLoading(state, now).state;
+  const accessory = query ? findAccessory(query) : nextAccessory(caught.accessories);
+  if (!accessory) {
+    return {
+      ok: false,
+      state: appendLog(
+        caught,
+        query
+          ? `Unknown bench upgrade "${query}". Try tumbler, bulk, or steel.`
+          : "Every bench upgrade is already installed.",
+        query ? "warning" : "success",
+        now,
+      ),
+    };
+  }
+  if (caught.accessories[accessory.id]) {
+    return {
+      ok: false,
+      state: appendLog(caught, `${accessory.name} is already on the bench.`, "warning", now),
+    };
+  }
+  if (caught.cash + 0.0001 < accessory.cost) {
+    return {
+      ok: false,
+      state: appendLog(
+        caught,
+        `Need ${fmtMoney(accessory.cost)} for the ${accessory.name} (you have ${fmtMoney(caught.cash)}).`,
+        "warning",
+        now,
+      ),
+    };
+  }
+  return {
+    ok: true,
+    state: appendLog(
+      {
+        ...withCash(caught, caught.cash - accessory.cost),
+        accessories: { ...caught.accessories, [accessory.id]: true },
+      },
+      `Installed ${accessory.name} for ${fmtMoney(accessory.cost)}. ${accessory.note}`,
+      "success",
+      now,
+    ),
+  };
+}
+
+export function resolveAccessoryQuery(query: string) {
+  return findAccessory(query) ?? getAccessory(query as AccessoryId);
+}
+
+export function listAccessories() {
+  return ACCESSORIES;
 }
 
 export function resetBench(now = Date.now()): GameState {

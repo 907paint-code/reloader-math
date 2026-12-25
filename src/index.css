@@ -174,8 +174,8 @@ p {
 .range-popup {
   position: absolute;
   left: 50%;
-  top: 72%;
-  transform: translate(-50%, -50%);
+  bottom: 16px;
+  transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -190,7 +190,7 @@ p {
 }
 
 .range-popup strong {
-  font-size: 28px;
+  font-size: 20px;
 }
 
 .range-popup span {
@@ -587,6 +587,6 @@ h1 {
   }
 
   .range-popup strong {
-    font-size: 22px;
+    font-size: 16px;
   }
 }

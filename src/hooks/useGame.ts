@@ -3,6 +3,7 @@ import { LIVE_TICK_MS } from "../data/constants";
 import { runCommand } from "../game/commands";
 import {
   buyMaxSupplies,
+  buyAccessory,
   buyNextPress,
   buySupplies,
   catchUpLoading,
@@ -44,7 +45,7 @@ export function useGame() {
     if (rounds <= 0 || amount <= 0) return;
     setRangeFlash({ amount, rounds, startedAt: performance.now() });
     if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
-    flashTimer.current = window.setTimeout(() => setRangeFlash(null), 2200);
+    flashTimer.current = window.setTimeout(() => setRangeFlash(null), 4500);
   }, []);
 
   const commit = useCallback((next: GameState) => {
@@ -134,6 +135,10 @@ export function useGame() {
     () => apply((current) => buyNextPress(current).state),
     [apply],
   );
+  const upgradeAccessory = useCallback(
+    (id: string) => apply((current) => buyAccessory(current, id).state),
+    [apply],
+  );
   const submitCommand = useCallback(
     (raw: string) => {
       const before = stateRef.current;
@@ -180,6 +185,7 @@ export function useGame() {
     shootRangeDay,
     chooseCaliber,
     upgradePress,
+    upgradeAccessory,
     submitCommand,
   };
 }

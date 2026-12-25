@@ -4,13 +4,15 @@ import { getPress } from "../data/presses";
 import { runCommand } from "./commands";
 import {
   applyOfflineProgress,
+  buyAccessory,
   buySupplies,
   catchUpLoading,
   pullStroke,
+  scroungeBrass,
   setLoading,
   shootRounds,
 } from "./engine";
-import { createInitialState } from "./state";
+import { createInitialState, sanitizeState } from "./state";
 
 describe("Reloader Math engine", () => {
   it("starts with the requested bench", () => {
@@ -103,5 +105,34 @@ describe("Reloader Math engine", () => {
     expect(state.loaded["9mm"]).toBe(1);
     const reset = runCommand(state, "reset", 1200);
     expect(reset.requestReset).toBe(true);
+  });
+
+  it("installs bench accessories and applies their bonuses", () => {
+    let state = { ...createInitialState(0), cash: 2000 };
+    state = buyAccessory(state, "tumbler", 0).state;
+    expect(state.accessories.tumbler).toBe(true);
+    expect(state.cash).toBe(1820);
+    state = scroungeBrass(state, 0).state;
+    expect(state.supplies["9mm"]).toBe(85);
+
+    state = buyAccessory(state, "bulk", 0).state;
+    expect(state.cash).toBe(1370);
+    const discounted = buySupplies(state, 100, 0).state;
+    expect(discounted.cash).toBeCloseTo(1370 - 100 * 0.16 * 0.9);
+
+    state = { ...discounted, loaded: { ...discounted.loaded, "9mm": 10 } };
+    state = buyAccessory(state, "steel", 0).state;
+    const shot = shootRounds(state, 10, 0).state;
+    expect(shot.cash).toBeCloseTo(state.cash + 10 * 0.28 * 1.1);
+  });
+
+  it("persists accessories through sanitize and command upgrades", () => {
+    const bought = runCommand({ ...createInitialState(0), cash: 500 }, "upgrade tumbler", 0).state;
+    expect(bought.accessories.tumbler).toBe(true);
+    const restored = sanitizeState(JSON.parse(JSON.stringify(bought)), 0);
+    expect(restored?.accessories.tumbler).toBe(true);
+    expect(restored?.accessories.bulkRack).toBe(false);
+    const legacy = sanitizeState({ ...createInitialState(0), accessories: undefined }, 0);
+    expect(legacy?.accessories).toEqual({ tumbler: false, bulkRack: false, steelRack: false });
   });
 });

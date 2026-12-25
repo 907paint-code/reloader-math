@@ -3,7 +3,7 @@ import { getCaliber } from "../data/calibers";
 import { getPress } from "../data/presses";
 import { isMuted, playStroke, setMuted, unlockAudio } from "../game/sound";
 import { BenchScene3D } from "../scene/BenchScene3D";
-import type { CameraMode } from "../scene/types";
+import type { CameraMode, SceneAccessories } from "../scene/types";
 import { drawBenchScene } from "../visual/drawBench";
 import type { RangeFlash } from "../visual/scene";
 import { SCENE_H, SCENE_W } from "../visual/scene";
@@ -16,6 +16,8 @@ interface BenchViewportProps {
   running: boolean;
   strokePulse: boolean;
   rangeFlash: RangeFlash | null;
+  ownedCalibers: string[];
+  accessories: SceneAccessories;
   onPull: () => void;
 }
 
@@ -27,6 +29,8 @@ export function BenchViewport({
   running,
   strokePulse,
   rangeFlash,
+  ownedCalibers,
+  accessories,
   onPull,
 }: BenchViewportProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -34,6 +38,9 @@ export function BenchViewport({
   const sceneRef = useRef<BenchScene3D | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
   const [cameraMode, setCameraMode] = useState<CameraMode>("bench");
+  const cameraModeRef = useRef<CameraMode>("bench");
+  const autoRange = useRef(false);
+  const rangeReturnTimer = useRef<number | null>(null);
   const [muted, setMutedState] = useState(() => isMuted());
   const [desktopHint, setDesktopHint] = useState(true);
   const propsRef = useRef({
@@ -44,6 +51,8 @@ export function BenchViewport({
     running,
     rangeFlash,
     cameraMode,
+    ownedCalibers,
+    accessories,
   });
   const pointerRef = useRef({ x: 0, y: 0 });
   const manualStart = useRef<number | null>(null);
@@ -60,8 +69,32 @@ export function BenchViewport({
       running,
       rangeFlash,
       cameraMode,
+      ownedCalibers,
+      accessories,
     };
-  }, [pressIndex, caliberId, supplies, loaded, running, rangeFlash, cameraMode]);
+  }, [pressIndex, caliberId, supplies, loaded, running, rangeFlash, cameraMode, ownedCalibers, accessories]);
+
+  useEffect(() => {
+    cameraModeRef.current = cameraMode;
+  }, [cameraMode]);
+
+  useEffect(() => {
+    if (!rangeFlash) return;
+    if (cameraModeRef.current !== "range") {
+      autoRange.current = true;
+      setCameraMode("range");
+    }
+    if (rangeReturnTimer.current !== null) window.clearTimeout(rangeReturnTimer.current);
+    rangeReturnTimer.current = window.setTimeout(() => {
+      if (autoRange.current) {
+        autoRange.current = false;
+        setCameraMode("bench");
+      }
+    }, 2200);
+    return () => {
+      if (rangeReturnTimer.current !== null) window.clearTimeout(rangeReturnTimer.current);
+    };
+  }, [rangeFlash]);
 
   useEffect(() => {
     if (strokePulse) {
@@ -140,6 +173,8 @@ export function BenchViewport({
         cameraMode: props.cameraMode,
         pointerX: pointerRef.current.x,
         pointerY: pointerRef.current.y,
+        ownedCalibers: props.ownedCalibers,
+        accessories: props.accessories,
       });
       frame = window.requestAnimationFrame(loop);
     };
@@ -278,6 +313,7 @@ export function BenchViewport({
             className={cameraMode === "bench" ? "is-active" : ""}
             onClick={(event) => {
               event.stopPropagation();
+              autoRange.current = false;
               setCameraMode("bench");
             }}
           >
@@ -288,10 +324,22 @@ export function BenchViewport({
             className={cameraMode === "closeup" ? "is-active" : ""}
             onClick={(event) => {
               event.stopPropagation();
+              autoRange.current = false;
               setCameraMode("closeup");
             }}
           >
             Close-Up
+          </button>
+          <button
+            type="button"
+            className={cameraMode === "range" ? "is-active" : ""}
+            onClick={(event) => {
+              event.stopPropagation();
+              autoRange.current = false;
+              setCameraMode("range");
+            }}
+          >
+            Range
           </button>
         </div>
         <button
@@ -311,10 +359,10 @@ export function BenchViewport({
 
       {showFlash && rangeFlash ? (
         <>
-          <div className="viewport-range-dim" />
           <div className="range-popup" role="status">
-            <strong>+${rangeFlash.amount.toFixed(2)} saved</strong>
-            <span>{rangeFlash.rounds} rds on steel</span>
+            <strong>
+              +${rangeFlash.amount.toFixed(2)} saved · {rangeFlash.rounds} rds on steel
+            </strong>
           </div>
         </>
       ) : null}

@@ -1,6 +1,7 @@
 import { CALIBERS } from "../data/calibers";
 import { appendLog } from "./state";
 import {
+  buyAccessory,
   buyMaxSupplies,
   buyNextPress,
   buySupplies,
@@ -15,7 +16,7 @@ import {
 import type { ActionResult, GameState } from "./types";
 
 export const HELP_TEXT =
-  'Commands: buy [qty|max], load, stop, pull, shoot [qty|all], shoot range, caliber [name], press, brass, reset, help';
+  'Commands: buy [qty|max], load, stop, pull, shoot [qty|all], shoot range, caliber [name], press, upgrade [tumbler|bulk|steel], brass, reset, help';
 
 export interface CommandOutcome extends ActionResult {
   requestReset?: boolean;
@@ -93,8 +94,12 @@ export function runCommand(state: GameState, raw: string, now = Date.now()): Com
     return selectOrBuyCaliber(state, match.id, now);
   }
 
-  if (verb === "press" || verb === "upgrade") {
+  if (verb === "press") {
     return buyNextPress(state, now);
+  }
+
+  if (verb === "upgrade" || verb === "accessory") {
+    return buyAccessory(state, arg, now);
   }
 
   if (verb === "brass" || verb === "scrounge") {

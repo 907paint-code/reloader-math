@@ -6,41 +6,47 @@ import {
   HemisphereLight,
   PCFShadowMap,
   PerspectiveCamera,
+  PMREMGenerator,
   PointLight,
   Scene,
   SRGBColorSpace,
   Vector3,
   WebGLRenderer,
 } from "three";
-import { getPressLook } from "../visual/profiles";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { createCartridgeCache, disposeCartridgeCache } from "./cartridge";
 import { createBenchMaterials, disposeMaterials } from "./materials";
 import { animatePress, createPressRig } from "./presses";
-import { createRangeFx } from "./rangeFx";
+import { createRangeBay } from "./rangeBay";
 import { createPegboardTexture, createWoodTexture } from "./textures";
 import type { CameraMode, PressRig, SceneInput } from "./types";
 import { createWorkshop, type WorkshopRig } from "./workshop";
 
-const BENCH_POS = new Vector3(0.14, 0.84, 1.46);
-const BENCH_LOOK = new Vector3(0.0, 0.36, 0.02);
-const CLOSE_POS = new Vector3(0.05, 0.58, 0.7);
-const CLOSE_LOOK = new Vector3(0.0, 0.4, 0.0);
+const BENCH_POS = new Vector3(0.2, 0.98, 1.78);
+const BENCH_LOOK = new Vector3(0.0, 0.5, 0.0);
+const CLOSE_POS = new Vector3(0.06, 0.62, 0.74);
+const CLOSE_LOOK = new Vector3(0.0, 0.42, 0.0);
+const RANGE_POS = new Vector3(4.38, 1.08, 2.25);
+const RANGE_LOOK = new Vector3(4.38, 0.82, -0.12);
 
 export class BenchScene3D {
   readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
-  private readonly camera = new PerspectiveCamera(42, 1, 0.05, 20);
+  private readonly camera = new PerspectiveCamera(42, 1, 0.05, 24);
   private readonly materials;
   private readonly cache = createCartridgeCache();
   private readonly workshop: WorkshopRig;
-  private readonly rangeFx;
+  private readonly rangeBay;
   private readonly wood;
   private readonly peg;
+  private readonly pmrem: PMREMGenerator;
   private press: PressRig | null = null;
   private pressIndex = -1;
   private caliberId = "";
   private supplies = -1;
   private loaded = -1;
+  private ownedKey = "";
+  private accessoryKey = "";
   private cameraMode: CameraMode = "bench";
   private readonly camPos = BENCH_POS.clone();
   private readonly camLook = BENCH_LOOK.clone();
@@ -56,46 +62,57 @@ export class BenchScene3D {
     });
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.setClearColor(new Color(0x1a140e), 1);
+
+    this.pmrem = new PMREMGenerator(this.renderer);
+    const room = new RoomEnvironment();
+    this.scene.environment = this.pmrem.fromScene(room, 0.04).texture;
+    room.traverse((child) => {
+      const mesh = child as { geometry?: { dispose: () => void }; material?: { dispose: () => void } };
+      mesh.geometry?.dispose();
+      mesh.material?.dispose();
+    });
 
     this.wood = createWoodTexture();
     this.peg = createPegboardTexture();
     this.materials = createBenchMaterials(this.wood, this.peg);
     this.workshop = createWorkshop(this.materials, this.cache);
-    this.rangeFx = createRangeFx(this.materials, this.cache);
+    this.rangeBay = createRangeBay(this.materials, this.cache);
     this.scene.add(this.workshop.root);
-    this.scene.add(this.camera);
-    this.rangeFx.root.position.set(-0.02, 0.02, -0.78);
-    this.camera.add(this.rangeFx.root);
+    this.scene.add(this.rangeBay.root);
     this.scene.background = new Color(0x241c14);
 
-    const hemi = new HemisphereLight(0xffe2c0, 0x2a2218, 0.62);
+    const hemi = new HemisphereLight(0xffe2c0, 0x2a2218, 0.42);
     this.scene.add(hemi);
-    this.scene.add(new AmbientLight(0xfff1dc, 0.18));
+    this.scene.add(new AmbientLight(0xfff1dc, 0.12));
 
-    const key = new DirectionalLight(0xffe6c4, 1.35);
+    const key = new DirectionalLight(0xffe6c4, 1.15);
     key.position.set(-0.6, 1.8, 0.9);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
     key.shadow.camera.near = 0.2;
-    key.shadow.camera.far = 6;
-    key.shadow.camera.left = -1.4;
-    key.shadow.camera.right = 1.4;
-    key.shadow.camera.top = 1.4;
+    key.shadow.camera.far = 8;
+    key.shadow.camera.left = -1.6;
+    key.shadow.camera.right = 1.6;
+    key.shadow.camera.top = 1.6;
     key.shadow.camera.bottom = -1.2;
     this.scene.add(key);
 
-    const task = new PointLight(0xffd7a1, 1.8, 3.2, 1.6);
-    task.position.set(0.05, 1.35, 0.35);
+    const task = new PointLight(0xffe0b0, 2.6, 3.6, 1.4);
+    task.position.set(0.05, 1.4, 0.28);
     task.castShadow = true;
     this.scene.add(task);
 
-    const fill = new DirectionalLight(0xc9d8ea, 0.35);
-    fill.position.set(0.9, 0.7, 1.1);
+    const fill = new DirectionalLight(0xc9d8ea, 0.42);
+    fill.position.set(0.95, 0.75, 1.15);
     this.scene.add(fill);
+
+    const rim = new DirectionalLight(0x9eb6d4, 0.28);
+    rim.position.set(-1.1, 0.6, -0.8);
+    this.scene.add(rim);
 
     this.camera.position.copy(BENCH_POS);
     this.camera.lookAt(BENCH_LOOK);
@@ -123,20 +140,33 @@ export class BenchScene3D {
     this.pointerX = input.pointerX;
     this.pointerY = input.pointerY;
 
+    const ownedKey = input.ownedCalibers.join(",");
+    const accessoryKey = `${input.accessories.tumbler}|${input.accessories.bulkRack}|${input.accessories.steelRack}`;
     const contentsChanged =
       input.caliberId !== this.caliberId ||
       input.supplies !== this.supplies ||
       input.loaded !== this.loaded ||
-      input.pressIndex !== this.pressIndex;
+      input.pressIndex !== this.pressIndex ||
+      ownedKey !== this.ownedKey ||
+      accessoryKey !== this.accessoryKey;
 
     if (input.pressIndex !== this.pressIndex || input.caliberId !== this.caliberId) {
       this.rebuildPress(input.pressIndex, input.caliberId);
     }
     if (contentsChanged) {
-      this.workshop.refreshContents(input.caliberId, input.supplies, input.loaded, input.pressIndex);
+      this.workshop.refreshContents(
+        input.caliberId,
+        input.supplies,
+        input.loaded,
+        input.pressIndex,
+        input.ownedCalibers,
+        input.accessories,
+      );
       this.caliberId = input.caliberId;
       this.supplies = input.supplies;
       this.loaded = input.loaded;
+      this.ownedKey = ownedKey;
+      this.accessoryKey = accessoryKey;
     }
 
     if (this.press) {
@@ -149,13 +179,15 @@ export class BenchScene3D {
 
   render(now: number, input: SceneInput): void {
     this.setInput(input);
-    this.rangeFx.update(input.rangeFlash, now, input.caliberId);
+    this.rangeBay.update(input.rangeFlash, now, input.caliberId, input.accessories.steelRack);
     this.updateCamera(input.reducedMotion);
     this.renderer.render(this.scene, this.camera);
   }
 
   dispose(): void {
     this.renderer.dispose();
+    this.pmrem.dispose();
+    this.scene.environment?.dispose();
     disposeCartridgeCache(this.cache);
     disposeMaterials(this.materials);
     this.wood.dispose();
@@ -170,18 +202,25 @@ export class BenchScene3D {
     this.press.root.position.set(0, 0, 0);
     this.scene.add(this.press.root);
     this.pressIndex = pressIndex;
-    void getPressLook(pressIndex);
   }
 
   private updateCamera(reducedMotion: boolean): void {
-    const targetPos = this.cameraMode === "closeup" ? CLOSE_POS : BENCH_POS;
-    const targetLook = this.cameraMode === "closeup" ? CLOSE_LOOK : BENCH_LOOK;
-    const parallax = reducedMotion ? 0 : 1;
+    const targetPos =
+      this.cameraMode === "closeup" ? CLOSE_POS : this.cameraMode === "range" ? RANGE_POS : BENCH_POS;
+    const targetLook =
+      this.cameraMode === "closeup" ? CLOSE_LOOK : this.cameraMode === "range" ? RANGE_LOOK : BENCH_LOOK;
+    const parallax = reducedMotion || this.cameraMode === "range" ? 0 : 1;
     const desired = targetPos.clone();
     desired.x += this.pointerX * 0.06 * parallax;
     desired.y += this.pointerY * 0.03 * parallax;
-    this.camPos.lerp(desired, 0.12);
-    this.camLook.lerp(targetLook, 0.12);
+    if (this.camPos.distanceTo(desired) > 0.85) {
+      this.camPos.copy(desired);
+      this.camLook.copy(targetLook);
+    } else {
+      const blend = this.cameraMode === "range" ? 0.2 : 0.14;
+      this.camPos.lerp(desired, blend);
+      this.camLook.lerp(targetLook, blend);
+    }
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
   }

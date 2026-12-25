@@ -9,6 +9,12 @@ export interface LogEntry {
   at: number;
 }
 
+export interface AccessoryState {
+  tumbler: boolean;
+  bulkRack: boolean;
+  steelRack: boolean;
+}
+
 export interface GameState {
   version: number;
   cash: number;
@@ -17,6 +23,7 @@ export interface GameState {
   activeCaliberId: string;
   supplies: Record<string, number>;
   loaded: Record<string, number>;
+  accessories: AccessoryState;
   isLoading: boolean;
   totalLoaded: number;
   totalShot: number;

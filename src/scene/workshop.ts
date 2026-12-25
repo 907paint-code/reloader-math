@@ -6,8 +6,8 @@ import {
   MeshStandardMaterial,
   PlaneGeometry,
 } from "three";
-import { getCartridgeLook } from "../visual/profiles";
-import { getPressLook } from "../visual/profiles";
+import { CALIBERS } from "../data/calibers";
+import { getCartridgeLook, getPressLook } from "../visual/profiles";
 import {
   createBulletMesh,
   createCartridgeMesh,
@@ -19,6 +19,7 @@ import {
 import { cartridgeMetrics } from "./cartridgeProfile";
 import type { BenchMaterials } from "./materials";
 import { createLabelTexture } from "./textures";
+import type { SceneAccessories } from "./types";
 
 type Cache = CartridgeCache;
 
@@ -31,11 +32,11 @@ function box(
   y: number,
   z: number,
 ): Mesh {
-  const mesh = new Mesh(new BoxGeometry(w, h, d), material);
-  mesh.position.set(x, y, z);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
+  const item = new Mesh(new BoxGeometry(w, h, d), material);
+  item.position.set(x, y, z);
+  item.castShadow = true;
+  item.receiveShadow = true;
+  return item;
 }
 
 function cyl(
@@ -48,21 +49,48 @@ function cyl(
   z: number,
   segments = 20,
 ): Mesh {
-  const mesh = new Mesh(new CylinderGeometry(rTop, rBot, h, segments), material);
-  mesh.position.set(x, y, z);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
+  const item = new Mesh(new CylinderGeometry(rTop, rBot, h, segments), material);
+  item.position.set(x, y, z);
+  item.castShadow = true;
+  item.receiveShadow = true;
+  return item;
+}
+
+function label(text: string, bg: string, w: number, h: number, x: number, y: number, z: number): Mesh {
+  const item = new Mesh(
+    new PlaneGeometry(w, h),
+    new MeshStandardMaterial({ map: createLabelTexture(text, bg), roughness: 0.7 }),
+  );
+  item.position.set(x, y, z);
+  return item;
+}
+
+function openContainer(
+  w: number,
+  h: number,
+  d: number,
+  wall: number,
+  material: MeshStandardMaterial,
+): Group {
+  const group = new Group();
+  group.add(box(w, wall, d, material, 0, wall / 2, 0));
+  group.add(box(w, h, wall, material, 0, h / 2, d / 2 - wall / 2));
+  group.add(box(w, h, wall, material, 0, h / 2, -d / 2 + wall / 2));
+  group.add(box(wall, h, d, material, -w / 2 + wall / 2, h / 2, 0));
+  group.add(box(wall, h, d, material, w / 2 - wall / 2, h / 2, 0));
+  return group;
 }
 
 export interface WorkshopRig {
   root: Group;
-  brassTray: Group;
-  bulletTray: Group;
-  primerTray: Group;
-  catchBin: Group;
-  powderStand: Group;
-  refreshContents: (caliberId: string, supplies: number, loaded: number, pressIndex: number) => void;
+  refreshContents: (
+    caliberId: string,
+    supplies: number,
+    loaded: number,
+    pressIndex: number,
+    ownedCalibers: string[],
+    accessories: SceneAccessories,
+  ) => void;
 }
 
 export function createWorkshop(materials: BenchMaterials, cache: Cache): WorkshopRig {
@@ -82,9 +110,7 @@ export function createWorkshop(materials: BenchMaterials, cache: Cache): Worksho
   bench.receiveShadow = true;
   bench.castShadow = true;
   root.add(bench);
-
-  const apron = box(2.4, 0.16, 0.06, materials.wood, 0, -0.14, 0.62);
-  root.add(apron);
+  root.add(box(2.4, 0.16, 0.06, materials.wood, 0, -0.14, 0.62));
 
   const mount = box(0.52, 0.016, 0.34, materials.blackMount, 0, 0.01, 0.04);
   root.add(mount);
@@ -94,77 +120,43 @@ export function createWorkshop(materials: BenchMaterials, cache: Cache): Worksho
     [-0.22, 0.16],
     [0.22, 0.16],
   ] as const) {
-    root.add(cyl(0.01, 0.01, 0.018, materials.steel, bx, 0.02, bz, 10));
+    root.add(cyl(0.01, 0.01, 0.018, materials.steel, bx, 0.02, bz, 6));
   }
 
-  // Pegboard tools
-  const manual = box(0.12, 0.18, 0.018, materials.paper, -1.05, 1.18, -0.6);
-  root.add(manual);
-  const manualLabel = new Mesh(
-    new PlaneGeometry(0.1, 0.05),
-    new MeshStandardMaterial({ map: createLabelTexture("LOAD", "#6b2a22"), roughness: 0.8 }),
-  );
-  manualLabel.position.set(-1.05, 1.16, -0.589);
-  root.add(manualLabel);
+  root.add(box(1.7, 0.03, 0.16, materials.wood, 0.05, 1.08, -0.54));
+  root.add(box(0.03, 0.16, 0.03, materials.timber, -0.78, 1.0, -0.54));
+  root.add(box(0.03, 0.16, 0.03, materials.timber, 0.88, 1.0, -0.54));
 
-  const caliperBar = box(0.012, 0.2, 0.012, materials.steel, -0.82, 1.16, -0.6);
-  root.add(caliperBar);
-  root.add(box(0.07, 0.01, 0.01, materials.steel, -0.79, 1.24, -0.6));
-  root.add(box(0.06, 0.01, 0.01, materials.steel, -0.795, 1.08, -0.6));
-  root.add(box(0.04, 0.018, 0.016, materials.darkSteel, -0.82, 1.16, -0.6));
-
-  const dieBoxes: Array<[number, string, number]> = [
-    [-0.58, "#1f4f8a", 0x1f4f8a],
-    [-0.4, "#2f5a40", 0x2f5a40],
-    [-0.22, "#7a3b1d", 0x7a3b1d],
+  const jugSpecs: Array<[number, MeshStandardMaterial, string, string]> = [
+    [0.42, materials.jugGreen, "CFE223", "#2d5a34"],
+    [0.58, materials.jugRed, "H4350", "#8a2424"],
+    [0.74, materials.jugBlack, "TITEGROUP", "#1c1c1c"],
   ];
-  const dieNames = ["9mm", ".223", ".45"];
-  dieBoxes.forEach(([x, , color], index) => {
-    const mat = new MeshStandardMaterial({ color, metalness: 0.08, roughness: 0.7 });
-    root.add(box(0.14, 0.09, 0.04, mat, x, 1.22, -0.6));
-    const label = new Mesh(
-      new PlaneGeometry(0.12, 0.05),
-      new MeshStandardMaterial({
-        map: createLabelTexture(dieNames[index] ?? "", `#${color.toString(16).padStart(6, "0")}`),
-        roughness: 0.75,
-      }),
-    );
-    label.position.set(x, 1.22, -0.578);
-    root.add(label);
-  });
-
-  const jugA = cyl(0.045, 0.05, 0.16, materials.steel, 0.78, 1.18, -0.58, 18);
-  root.add(jugA);
-  const jugALabel = new Mesh(
-    new PlaneGeometry(0.07, 0.04),
-    new MeshStandardMaterial({ map: createLabelTexture("CFE", "#3d6b3a"), roughness: 0.7 }),
-  );
-  jugALabel.position.set(0.78, 1.18, -0.528);
-  root.add(jugALabel);
-
-  const jugB = cyl(0.04, 0.045, 0.14, materials.steel, 0.94, 1.16, -0.58, 18);
-  root.add(jugB);
-  const jugBLabel = new Mesh(
-    new PlaneGeometry(0.065, 0.038),
-    new MeshStandardMaterial({ map: createLabelTexture("H4350", "#8a3b22"), roughness: 0.7 }),
-  );
-  jugBLabel.position.set(0.94, 1.16, -0.532);
-  root.add(jugBLabel);
-
-  const sleeve = box(0.05, 0.14, 0.03, materials.paper, 1.12, 1.16, -0.6);
-  sleeve.material = new MeshStandardMaterial({ color: 0xece7dc, roughness: 0.8 });
-  root.add(sleeve);
-  for (let i = 0; i < 5; i += 1) {
-    const primer = createPrimerMesh(materials);
-    primer.rotation.x = Math.PI / 2;
-    primer.position.set(1.12, 1.22 - i * 0.022, -0.582);
-    root.add(primer);
+  for (const [x, mat, name, bg] of jugSpecs) {
+    root.add(cyl(0.038, 0.042, 0.14, mat, x, 1.18, -0.52, 16));
+    root.add(cyl(0.016, 0.016, 0.03, materials.darkSteel, x, 1.265, -0.52, 10));
+    root.add(label(name, bg, 0.07, 0.03, x, 1.18, -0.476));
   }
 
-  const shelfCan = box(0.2, 0.12, 0.12, materials.olive, -0.95, 0.78, -0.52);
-  root.add(shelfCan);
-  const brassCan = box(0.22, 0.12, 0.12, materials.wood, 0.98, 0.78, -0.52);
-  root.add(brassCan);
+  root.add(box(0.12, 0.16, 0.02, materials.paper, -0.62, 1.18, -0.52));
+  root.add(label("MANUAL", "#6b2a22", 0.1, 0.04, -0.62, 1.18, -0.508));
+
+  root.add(box(0.08, 0.05, 0.04, materials.paper, 0.9, 1.14, -0.52));
+  root.add(label("PRIMERS", "#ece7dc", 0.07, 0.025, 0.9, 1.14, -0.498));
+  root.add(box(0.08, 0.05, 0.04, materials.paper, 1.0, 1.14, -0.52));
+
+  root.add(cyl(0.006, 0.006, 0.04, materials.steel, -0.92, 1.28, -0.58, 8));
+  root.add(box(0.012, 0.2, 0.012, materials.steel, -0.92, 1.16, -0.58));
+  root.add(box(0.07, 0.01, 0.01, materials.steel, -0.89, 1.24, -0.58));
+  root.add(box(0.06, 0.01, 0.01, materials.steel, -0.895, 1.08, -0.58));
+  root.add(box(0.04, 0.018, 0.016, materials.darkSteel, -0.92, 1.16, -0.58));
+
+  const scale = new Group();
+  scale.position.set(-0.95, 0, -0.18);
+  scale.add(box(0.16, 0.03, 0.12, materials.darkSteel, 0, 0.02, 0));
+  scale.add(cyl(0.05, 0.05, 0.012, materials.steel, 0, 0.042, 0, 18));
+  scale.add(label("0.00", "#0d1a12", 0.08, 0.03, 0, 0.03, 0.062));
+  root.add(scale);
 
   const brassTray = new Group();
   brassTray.position.set(-0.72, 0.0, 0.34);
@@ -184,36 +176,69 @@ export function createWorkshop(materials: BenchMaterials, cache: Cache): Worksho
   primerTray.add(box(0.18, 0.024, 0.14, materials.darkSteel, 0, 0.012, 0));
 
   const catchBin = new Group();
-  catchBin.position.set(0.7, 0.0, 0.32);
+  catchBin.position.set(0.72, 0.0, 0.34);
   root.add(catchBin);
 
   const powderStand = new Group();
   powderStand.position.set(0.42, 0, -0.18);
   root.add(powderStand);
 
+  const shop = new Group();
+  root.add(shop);
   const contents = new Group();
   root.add(contents);
+
+  const dieColors = ["#1f4f8a", "#2f5a40", "#7a3b1d", "#3d4a32", "#5a3a1d", "#4a2a5a", "#2a3a4a"];
 
   const refreshContents = (
     caliberId: string,
     supplies: number,
     loaded: number,
     pressIndex: number,
+    ownedCalibers: string[],
+    accessories: SceneAccessories,
   ) => {
-    while (contents.children.length > 0) {
-      const child = contents.children[0];
-      contents.remove(child);
+    while (contents.children.length > 0) contents.remove(contents.children[0]);
+    for (const tray of [brassTray, bulletTray, primerTray]) {
+      for (let i = tray.children.length - 1; i >= 0; i -= 1) {
+        const child = tray.children[i];
+        if (child instanceof Mesh && child.geometry instanceof BoxGeometry) continue;
+        tray.remove(child);
+      }
     }
-    while (catchBin.children.length > 0) {
-      catchBin.remove(catchBin.children[0]);
-    }
-    while (powderStand.children.length > 0) {
-      powderStand.remove(powderStand.children[0]);
-    }
+    while (catchBin.children.length > 0) catchBin.remove(catchBin.children[0]);
+    while (powderStand.children.length > 0) powderStand.remove(powderStand.children[0]);
+    while (shop.children.length > 0) shop.remove(shop.children[0]);
 
     const look = getCartridgeLook(caliberId);
     const metrics = cartridgeMetrics(look);
     const press = getPressLook(pressIndex);
+
+    ownedCalibers.forEach((id, index) => {
+      const caliber = CALIBERS.find((entry) => entry.id === id);
+      const x = -0.42 + index * 0.13;
+      const color = dieColors[index % dieColors.length] ?? "#1f4f8a";
+      const mat = new MeshStandardMaterial({
+        color: Number.parseInt(color.slice(1), 16),
+        metalness: 0.08,
+        roughness: 0.7,
+      });
+      shop.add(box(0.12, 0.08, 0.04, mat, x, 1.15, -0.52));
+      shop.add(label(caliber?.shortName ?? id, color, 0.1, 0.03, x, 1.15, -0.498));
+    });
+
+    if (accessories.tumbler) {
+      const tumbler = new Group();
+      tumbler.position.set(-0.55, 0, -0.28);
+      tumbler.add(cyl(0.07, 0.07, 0.12, materials.olive, 0, 0.08, 0, 18));
+      tumbler.add(box(0.16, 0.03, 0.12, materials.darkSteel, 0, 0.02, 0));
+      shop.add(tumbler);
+    }
+    if (accessories.bulkRack) {
+      shop.add(box(0.22, 0.16, 0.12, materials.timber, 1.05, 0.1, -0.28));
+      shop.add(box(0.18, 0.08, 0.1, materials.jugBlack, 1.05, 0.22, -0.28));
+      shop.add(label("BULK", "#1c1c1c", 0.1, 0.03, 1.05, 0.22, -0.228));
+    }
 
     const brassN = pileCount(supplies, 16);
     for (let i = 0; i < brassN; i += 1) {
@@ -224,7 +249,6 @@ export function createWorkshop(materials: BenchMaterials, cache: Cache): Worksho
       piece.rotation.z = (col - 1.5) * 0.05;
       piece.rotation.x = 0.08;
       brassTray.add(piece);
-      contents.attach(piece);
     }
 
     const bulletN = pileCount(supplies, 12);
@@ -236,7 +260,6 @@ export function createWorkshop(materials: BenchMaterials, cache: Cache): Worksho
       bullet.rotation.x = -0.35;
       bullet.rotation.z = 0.15;
       bulletTray.add(bullet);
-      contents.attach(bullet);
     }
 
     const primerN = pileCount(supplies, 8);
@@ -244,30 +267,33 @@ export function createWorkshop(materials: BenchMaterials, cache: Cache): Worksho
       const primer = createPrimerMesh(materials);
       primer.position.set(-0.05 + (i % 4) * 0.032, 0.028, -0.03 + Math.floor(i / 4) * 0.032);
       primerTray.add(primer);
-      contents.attach(primer);
     }
 
     if (press.catchStyle === "can") {
-      catchBin.add(box(0.34, 0.2, 0.22, materials.olive, 0, 0.1, 0));
-      catchBin.add(box(0.3, 0.02, 0.18, materials.darkSteel, 0, 0.21, 0));
+      catchBin.add(openContainer(0.34, 0.2, 0.24, 0.016, materials.olive));
     } else if (press.catchStyle === "bin") {
-      const bin = box(0.34, 0.16, 0.24, materials.dillonBlue, 0, 0.08, 0);
-      bin.rotation.z = -0.18;
+      const bin = openContainer(0.34, 0.16, 0.24, 0.014, materials.dillonBlue);
+      bin.rotation.z = -0.08;
       catchBin.add(bin);
     } else {
       catchBin.add(box(0.36, 0.03, 0.24, materials.wood, 0, 0.015, 0));
       catchBin.add(box(0.32, 0.02, 0.2, materials.rubber, 0, 0.03, 0));
     }
 
-    const fill = pileCount(loaded, press.catchStyle === "can" ? 18 : 14);
+    const fill = pileCount(loaded, press.catchStyle === "can" ? 16 : 12);
+    const floorY = press.catchStyle === "tray" ? 0.05 : 0.03;
     for (let i = 0; i < fill; i += 1) {
-      const col = i % 4;
-      const row = Math.floor(i / 4);
+      const col = i % 3;
+      const row = Math.floor(i / 3);
       const round = createCartridgeMesh(caliberId, true, materials, cache);
-      round.position.set(-0.1 + col * 0.07, 0.05 + metrics.caseLen * 0.05, -0.05 + row * 0.05);
-      round.rotation.z = (col - 1.5) * 0.12;
-      round.rotation.x = 0.2;
-      catchBin.add(round);
+      round.position.set(
+        0.72 - 0.07 + col * 0.07,
+        floorY + metrics.caseLen * 0.02,
+        0.34 - 0.05 + row * 0.05,
+      );
+      round.rotation.z = (col - 1) * 0.18;
+      round.rotation.x = 0.35;
+      contents.add(round);
     }
 
     if (pressIndex === 0) {
@@ -276,10 +302,9 @@ export function createWorkshop(materials: BenchMaterials, cache: Cache): Worksho
       hopper.material = materials.hopper;
       powderStand.add(hopper);
       const fillH = 0.08 * Math.max(0.12, Math.min(1, supplies / 80));
-      const powder = cyl(0.032, 0.032, fillH, materials.powder, 0, 0.12 + fillH / 2, 0);
-      powderStand.add(powder);
+      powderStand.add(cyl(0.032, 0.032, fillH, materials.powder, 0, 0.12 + fillH / 2, 0));
     }
   };
 
-  return { root, brassTray, bulletTray, primerTray, catchBin, powderStand, refreshContents };
+  return { root, refreshContents };
 }

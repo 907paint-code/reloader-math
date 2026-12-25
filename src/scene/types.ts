@@ -1,6 +1,12 @@
 import type { RangeFlash } from "../visual/scene";
 
-export type CameraMode = "bench" | "closeup";
+export type CameraMode = "bench" | "closeup" | "range";
+
+export interface SceneAccessories {
+  tumbler: boolean;
+  bulkRack: boolean;
+  steelRack: boolean;
+}
 
 export interface SceneInput {
   pressIndex: number;
@@ -14,6 +20,8 @@ export interface SceneInput {
   cameraMode: CameraMode;
   pointerX: number;
   pointerY: number;
+  ownedCalibers: string[];
+  accessories: SceneAccessories;
 }
 
 export interface PressRig {
@@ -27,6 +35,8 @@ export interface PressRig {
   eject: import("three").Object3D | null;
   led: import("three").Mesh | null;
   driveArm: import("three").Object3D | null;
+  powderReturn: import("three").Object3D | null;
+  readout: import("three").Mesh | null;
   stationCases: import("three").Object3D[];
   stations: number;
   ramTravel: number;
