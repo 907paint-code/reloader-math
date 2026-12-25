@@ -44,7 +44,7 @@ export function useGame() {
     if (rounds <= 0 || amount <= 0) return;
     setRangeFlash({ amount, rounds, startedAt: performance.now() });
     if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
-    flashTimer.current = window.setTimeout(() => setRangeFlash(null), 1100);
+    flashTimer.current = window.setTimeout(() => setRangeFlash(null), 2200);
   }, []);
 
   const commit = useCallback((next: GameState) => {

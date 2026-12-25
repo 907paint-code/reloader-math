@@ -1,9 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getCaliber } from "../data/calibers";
 import { getPress } from "../data/presses";
-import { fmtInt, fmtMoney } from "../game/format";
+import { isMuted, playStroke, setMuted, unlockAudio } from "../game/sound";
+import { BenchScene3D } from "../scene/BenchScene3D";
+import type { CameraMode } from "../scene/types";
 import { drawBenchScene } from "../visual/drawBench";
-import type { HandleHit, RangeFlash } from "../visual/scene";
+import type { RangeFlash } from "../visual/scene";
 import { SCENE_H, SCENE_W } from "../visual/scene";
 
 interface BenchViewportProps {
@@ -11,7 +13,6 @@ interface BenchViewportProps {
   caliberId: string;
   supplies: number;
   loaded: number;
-  cash: number;
   running: boolean;
   strokePulse: boolean;
   rangeFlash: RangeFlash | null;
@@ -23,25 +24,32 @@ export function BenchViewport({
   caliberId,
   supplies,
   loaded,
-  cash,
   running,
   strokePulse,
   rangeFlash,
   onPull,
 }: BenchViewportProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const handleRef = useRef<HandleHit>({ x: 0, y: 0, r: 28 });
+  const fallbackRef = useRef<HTMLCanvasElement | null>(null);
+  const sceneRef = useRef<BenchScene3D | null>(null);
+  const [webglFailed, setWebglFailed] = useState(false);
+  const [cameraMode, setCameraMode] = useState<CameraMode>("bench");
+  const [muted, setMutedState] = useState(() => isMuted());
+  const [desktopHint, setDesktopHint] = useState(true);
   const propsRef = useRef({
     pressIndex,
     caliberId,
     supplies,
     loaded,
-    cash,
     running,
     rangeFlash,
+    cameraMode,
   });
+  const pointerRef = useRef({ x: 0, y: 0 });
   const manualStart = useRef<number | null>(null);
   const reducedMotion = useRef(false);
+  const lastPhase = useRef(0);
+  const lastLoaded = useRef(loaded);
 
   useEffect(() => {
     propsRef.current = {
@@ -49,28 +57,105 @@ export function BenchViewport({
       caliberId,
       supplies,
       loaded,
-      cash,
       running,
       rangeFlash,
+      cameraMode,
     };
-  }, [pressIndex, caliberId, supplies, loaded, cash, running, rangeFlash]);
+  }, [pressIndex, caliberId, supplies, loaded, running, rangeFlash, cameraMode]);
 
   useEffect(() => {
-    if (strokePulse) manualStart.current = performance.now();
-  }, [strokePulse]);
+    if (strokePulse) {
+      manualStart.current = performance.now();
+      playStroke(getPress(pressIndex).roundsPerSecond);
+    }
+  }, [strokePulse, pressIndex]);
+
+  useEffect(() => {
+    if (loaded > lastLoaded.current && running) {
+      playStroke(getPress(pressIndex).roundsPerSecond);
+    }
+    lastLoaded.current = loaded;
+  }, [loaded, running, pressIndex]);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const desktop = window.matchMedia("(min-width: 721px)");
     const sync = () => {
       reducedMotion.current = media.matches;
+      setDesktopHint(desktop.matches);
     };
     sync();
     media.addEventListener("change", sync);
-    return () => media.removeEventListener("change", sync);
+    desktop.addEventListener("change", sync);
+    return () => {
+      media.removeEventListener("change", sync);
+      desktop.removeEventListener("change", sync);
+    };
   }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
+    if (!canvas) return;
+    const scene = BenchScene3D.tryCreate(canvas);
+    if (!scene) {
+      setWebglFailed(true);
+      return;
+    }
+    sceneRef.current = scene;
+    setWebglFailed(false);
+
+    let frame = 0;
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect();
+      scene.resize(rect.width, rect.height);
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(canvas);
+
+    const loop = (now: number) => {
+      const props = propsRef.current;
+      const press = getPress(props.pressIndex);
+      let phase = 0;
+      if (props.running && props.supplies > 0) {
+        phase = (now % press.intervalMs) / press.intervalMs;
+        if (phase < lastPhase.current && lastPhase.current > 0.7) {
+          playStroke(press.roundsPerSecond);
+        }
+      } else if (manualStart.current !== null) {
+        const t = (now - manualStart.current) / 420;
+        if (t < 1) phase = t;
+        else manualStart.current = null;
+      }
+      lastPhase.current = phase;
+      scene.render(now, {
+        pressIndex: props.pressIndex,
+        caliberId: props.caliberId,
+        supplies: props.supplies,
+        loaded: props.loaded,
+        running: props.running,
+        phase,
+        rangeFlash: props.rangeFlash,
+        reducedMotion: reducedMotion.current,
+        cameraMode: props.cameraMode,
+        pointerX: pointerRef.current.x,
+        pointerY: pointerRef.current.y,
+      });
+      frame = window.requestAnimationFrame(loop);
+    };
+
+    frame = window.requestAnimationFrame(loop);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      observer.disconnect();
+      scene.dispose();
+      sceneRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!webglFailed) return;
+    const canvas = fallbackRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
@@ -98,7 +183,6 @@ export function BenchViewport({
         if (t < 1) phase = t;
         else manualStart.current = null;
       }
-
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const cssW = canvas.clientWidth;
@@ -110,7 +194,7 @@ export function BenchViewport({
       ctx.save();
       ctx.translate(ox, oy);
       ctx.scale(scale, scale);
-      handleRef.current = drawBenchScene(ctx, {
+      drawBenchScene(ctx, {
         width: SCENE_W,
         height: SCENE_H,
         now,
@@ -120,7 +204,7 @@ export function BenchViewport({
         loaded: props.loaded,
         running: props.running,
         phase,
-        cashLabel: fmtMoney(props.cash),
+        cashLabel: "",
         rateLabel: `${press.roundsPerSecond} rds/sec`,
         pressName: press.shortName,
         caliberName: caliber.shortName,
@@ -136,48 +220,108 @@ export function BenchViewport({
       window.cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, []);
+  }, [webglFailed]);
 
-  const tryPull = (clientX: number, clientY: number) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const cssW = rect.width;
-    const cssH = rect.height;
-    const scale = Math.min(cssW / SCENE_W, cssH / SCENE_H);
-    const ox = (cssW - SCENE_W * scale) / 2;
-    const oy = (cssH - SCENE_H * scale) / 2;
-    const x = (clientX - rect.left - ox) / scale;
-    const y = (clientY - rect.top - oy) / scale;
-    const hit = handleRef.current;
-    const dx = x - hit.x;
-    const dy = y - hit.y;
-    if (dx * dx + dy * dy <= hit.r * hit.r) onPull();
-  };
+  const press = getPress(pressIndex);
+  const caliber = getCaliber(caliberId);
+  const showFlash = Boolean(rangeFlash);
 
   return (
-    <div className="viewport">
-      <canvas
-        ref={canvasRef}
-        className="viewport-canvas"
-        role="img"
-        aria-label="First-person reloading bench"
-        onPointerDown={(event) => tryPull(event.clientX, event.clientY)}
-      />
-      <div className="viewport-hud">
-        <span>
-          Cash <strong>{fmtMoney(cash)}</strong>
-        </span>
-        <span>
-          Supplies <strong>{fmtInt(supplies)}</strong>
-        </span>
-        <span>
-          Loaded <strong>{fmtInt(loaded)}</strong>
-        </span>
-        <span>
-          Rate <strong>{getPress(pressIndex).roundsPerSecond} rds/sec</strong>
-        </span>
+    <div
+      className="viewport"
+      onPointerMove={(event) => {
+        const rect = event.currentTarget.getBoundingClientRect();
+        pointerRef.current = {
+          x: ((event.clientX - rect.left) / rect.width) * 2 - 1,
+          y: -(((event.clientY - rect.top) / rect.height) * 2 - 1),
+        };
+      }}
+      onPointerLeave={() => {
+        pointerRef.current = { x: 0, y: 0 };
+      }}
+    >
+      {webglFailed ? (
+        <canvas
+          ref={fallbackRef}
+          className="viewport-canvas"
+          role="img"
+          aria-label="First-person reloading bench"
+          onPointerDown={() => {
+            unlockAudio();
+            onPull();
+          }}
+        />
+      ) : (
+        <canvas
+          ref={canvasRef}
+          className="viewport-canvas"
+          role="img"
+          aria-label="First-person 3D reloading bench"
+          onPointerDown={() => {
+            unlockAudio();
+            onPull();
+          }}
+        />
+      )}
+
+      <div className="viewport-status">
+        <strong>
+          {press.shortName} · {caliber.shortName} · {press.roundsPerSecond} rds/sec
+        </strong>
+        {desktopHint ? <span>Click press or Space</span> : null}
       </div>
+
+      <div className="viewport-controls">
+        <div className="viewport-toggle" role="group" aria-label="Camera view">
+          <button
+            type="button"
+            className={cameraMode === "bench" ? "is-active" : ""}
+            onClick={(event) => {
+              event.stopPropagation();
+              setCameraMode("bench");
+            }}
+          >
+            Bench
+          </button>
+          <button
+            type="button"
+            className={cameraMode === "closeup" ? "is-active" : ""}
+            onClick={(event) => {
+              event.stopPropagation();
+              setCameraMode("closeup");
+            }}
+          >
+            Close-Up
+          </button>
+        </div>
+        <button
+          type="button"
+          className="viewport-sound"
+          onClick={(event) => {
+            event.stopPropagation();
+            unlockAudio();
+            const next = !muted;
+            setMuted(next);
+            setMutedState(next);
+          }}
+        >
+          {muted ? "Unmute" : "Sound"}
+        </button>
+      </div>
+
+      {showFlash && rangeFlash ? (
+        <>
+          <div className="viewport-range-dim" />
+          <div className="range-popup" role="status">
+            <strong>+${rangeFlash.amount.toFixed(2)} saved</strong>
+            <span>{rangeFlash.rounds} rds on steel</span>
+          </div>
+        </>
+      ) : null}
+
+      {webglFailed ? (
+        <p className="viewport-fallback-note">3D view unavailable — showing the bench diagram.</p>
+      ) : null}
     </div>
   );
 }

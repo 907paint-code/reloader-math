@@ -72,7 +72,7 @@ export const CARTRIDGE_LOOKS: Record<string, CartridgeLook> = {
     shoulder: 0.46,
     bulletLen: 26.4,
     bullet: "vld",
-    tipColor: "#d9dde3",
+    tipColor: "#c62828",
   },
   "338lm": {
     id: "338lm",

@@ -12,6 +12,7 @@ describe("visual profiles", () => {
     expect(getCartridgeLook("45acp").caseWidth).toBeGreaterThan(getCartridgeLook("9mm").caseWidth);
     expect(getCartridgeLook("338lm").caseLen).toBeGreaterThan(getCartridgeLook("308").caseLen);
     expect(getCartridgeLook("65cm").bullet).toBe("vld");
+    expect(getCartridgeLook("65cm").tipColor).toBe("#c62828");
   });
 
   it("covers every press with a matching station count", () => {

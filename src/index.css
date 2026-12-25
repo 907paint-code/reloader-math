@@ -100,30 +100,114 @@ p {
   cursor: pointer;
 }
 
-.viewport-hud {
+.viewport-status {
   position: absolute;
+  top: 12px;
   left: 12px;
-  right: 12px;
-  bottom: 12px;
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px 16px;
-  padding: 8px 12px;
+  flex-direction: column;
+  gap: 2px;
+  max-width: min(62%, 360px);
+  padding: 8px 10px;
   border-radius: 12px;
-  background: rgba(16, 12, 8, 0.72);
+  background: rgba(16, 12, 8, 0.62);
   color: #f4efe4;
-  font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
 
-.viewport-hud span {
-  font-size: 12px;
+.viewport-status strong {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.viewport-status span {
+  font-size: 11px;
   color: #d7c49a;
 }
 
-.viewport-hud strong {
-  margin-left: 6px;
-  color: #fff8ea;
+.viewport-controls {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.viewport-toggle {
+  display: flex;
+  overflow: hidden;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 239, 228, 0.22);
+  background: rgba(16, 12, 8, 0.62);
+}
+
+.viewport-toggle button,
+.viewport-sound {
+  border: 0;
+  background: transparent;
+  color: #f4efe4;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.viewport-toggle button.is-active {
+  background: rgba(47, 90, 64, 0.92);
+}
+
+.viewport-sound {
+  border-radius: 999px;
+  border: 1px solid rgba(244, 239, 228, 0.22);
+  background: rgba(16, 12, 8, 0.62);
+}
+
+.viewport-range-dim {
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 10, 8, 0.28);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.range-popup {
+  position: absolute;
+  left: 50%;
+  top: 72%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: rgba(16, 12, 8, 0.78);
+  color: #ffe7b0;
+  pointer-events: none;
+  text-align: center;
+  z-index: 3;
+}
+
+.range-popup strong {
+  font-size: 28px;
+}
+
+.range-popup span {
+  font-size: 13px;
+  color: #f4efe4;
+}
+
+.viewport-fallback-note {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(16, 12, 8, 0.62);
+  color: #f4efe4;
+  font-size: 11px;
 }
 
 .hud-strip {
@@ -476,7 +560,33 @@ h1 {
   }
 
   .viewport {
-    aspect-ratio: 1280 / 760;
-    min-height: 220px;
+    aspect-ratio: 4 / 3;
+    min-height: 260px;
+  }
+
+  .viewport-status {
+    max-width: calc(100% - 24px);
+    right: 12px;
+    top: 10px;
+  }
+
+  .viewport-status strong {
+    font-size: 12px;
+    padding-right: 0;
+  }
+
+  .viewport-controls {
+    top: 52px;
+    right: 10px;
+  }
+
+  .viewport-toggle button,
+  .viewport-sound {
+    padding: 6px 8px;
+    font-size: 11px;
+  }
+
+  .range-popup strong {
+    font-size: 22px;
   }
 }

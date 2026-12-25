@@ -515,8 +515,8 @@ function drawDillon(ctx: CanvasRenderingContext2D, scene: BenchScene): HandleHit
 function drawRangeFlash(ctx: CanvasRenderingContext2D, scene: BenchScene) {
   if (!scene.rangeFlash) return;
   const age = scene.now - scene.rangeFlash.startedAt;
-  if (age > 1100) return;
-  const t = clamp(age / 1100, 0, 1);
+  if (age > 2200) return;
+  const t = clamp(age / 2200, 0, 1);
   ctx.fillStyle = `rgba(12, 16, 12, ${0.55 * (1 - t)})`;
   ctx.fillRect(0, 0, SCENE_W, SCENE_H);
 
@@ -571,17 +571,6 @@ export function drawBenchScene(ctx: CanvasRenderingContext2D, scene: BenchScene)
   const press = getPressLook(scene.pressIndex);
   const handle = press.family === "single" ? drawSingleStage(ctx, scene) : drawDillon(ctx, scene);
   drawCatch(ctx, scene, press.catchStyle);
-
-  ctx.fillStyle = "rgba(12, 10, 8, 0.55)";
-  roundRect(ctx, 24, 18, 430, 36, 8);
-  ctx.fill();
-  ctx.fillStyle = "#f4efe4";
-  ctx.font = "600 14px IBM Plex Sans, sans-serif";
-  ctx.fillText(`${scene.pressName}  ·  ${scene.caliberName}  ·  ${scene.rateLabel}`, 38, 41);
-
-  ctx.fillStyle = "rgba(244, 239, 228, 0.8)";
-  ctx.font = "600 13px IBM Plex Sans, sans-serif";
-  ctx.fillText("Pull the handle or press Space", 24, 742);
 
   drawRangeFlash(ctx, scene);
   return handle;

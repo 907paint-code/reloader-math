@@ -6,6 +6,7 @@ import { ResetDialog } from "./components/ResetDialog";
 import { WelcomeBanner } from "./components/WelcomeBanner";
 import { fmtInt, fmtMoney } from "./game/format";
 import { pendingSavings, totalLoadedRounds } from "./game/engine";
+import { playRangePing, playUpgradeChime } from "./game/sound";
 import { useGame } from "./hooks/useGame";
 import { useTheme } from "./hooks/useTheme";
 
@@ -31,10 +32,28 @@ export default function App() {
   );
 
   const pullRef = useRef(game.pull);
+  const prevPress = useRef(game.state.pressIndex);
+  const prevCalibers = useRef(game.state.ownedCalibers.length);
+  const prevFlash = useRef(game.rangeFlash);
 
   useEffect(() => {
     pullRef.current = game.pull;
   }, [game.pull]);
+
+  useEffect(() => {
+    if (game.state.pressIndex > prevPress.current || game.state.ownedCalibers.length > prevCalibers.current) {
+      playUpgradeChime();
+    }
+    prevPress.current = game.state.pressIndex;
+    prevCalibers.current = game.state.ownedCalibers.length;
+  }, [game.state.pressIndex, game.state.ownedCalibers.length]);
+
+  useEffect(() => {
+    if (game.rangeFlash && game.rangeFlash !== prevFlash.current) {
+      playRangePing();
+    }
+    prevFlash.current = game.rangeFlash;
+  }, [game.rangeFlash]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -96,7 +115,6 @@ export default function App() {
           caliberId={game.state.activeCaliberId}
           supplies={supplies}
           loaded={loaded}
-          cash={game.state.cash}
           running={game.state.isLoading}
           strokePulse={game.strokePulse}
           rangeFlash={game.rangeFlash}

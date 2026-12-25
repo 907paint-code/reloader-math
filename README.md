@@ -1,6 +1,6 @@
 # Reloader Math
 
-A standalone first-person reloading-bench progression game. Sit at the bench, pull the press, load ammo at the machine's pace, then shoot those rounds at the range to collect the factory-price savings.
+A standalone first-person reloading-bench progression game. Sit at a 3D shop bench, pull the press, load ammo at the machine's pace, then shoot those rounds at the range to collect the factory-price savings.
 
 ## Play loop
 
