@@ -84,7 +84,7 @@ function addCurvedHandle(parent: Group, materials: BenchMaterials, color: Materi
     new Vector3(0.24, -0.08, 0.02),
     new Vector3(0.32, -0.16, 0.02),
   ]);
-  handle.add(mesh(new TubeGeometry(curve, 24, 0.012, 10, false), color));
+  handle.add(mesh(new TubeGeometry(curve, 24, 0.016, 12, false), color));
   handle.add(mesh(new SphereGeometry(0.034, 16, 12), materials.rubber, 0.34, -0.18, 0.02));
   parent.add(handle);
   return handle;
@@ -259,22 +259,27 @@ export function createDillon(
   );
   ram.add(shellplate);
 
-  const hopper = mesh(new CylinderGeometry(0.046, 0.048, 0.16, 24), materials.steel, 0.15, 0.74, -0.1);
+  const hopper = mesh(new CylinderGeometry(0.05, 0.052, 0.18, 28, 1, true), materials.steel, 0.2, 0.78, -0.04);
   hopper.material = materials.hopper;
+  hopper.castShadow = false;
   root.add(hopper);
-  const powderFill = mesh(new CylinderGeometry(0.038, 0.038, 0.11, 16), materials.powder, 0.15, 0.7, -0.1);
+  const hopperRim = mesh(new TorusGeometry(0.051, 0.004, 8, 24), materials.aluminum, 0.2, 0.87, -0.04);
+  hopperRim.rotation.x = Math.PI / 2;
+  root.add(hopperRim);
+  const powderFill = mesh(new CylinderGeometry(0.04, 0.04, 0.12, 18), materials.powder, 0.2, 0.74, -0.04);
   root.add(powderFill);
-  const powderBar = mesh(new BoxGeometry(0.086, 0.018, 0.036), materials.aluminum, 0.15, 0.63, -0.1);
+  const powderBar = mesh(new BoxGeometry(0.092, 0.02, 0.04), materials.aluminum, 0.2, 0.66, -0.04);
   root.add(powderBar);
-  const powderReturn = mesh(new CylinderGeometry(0.005, 0.005, 0.1, 8), materials.steel, 0.2, 0.66, -0.1);
+  const powderReturn = mesh(new CylinderGeometry(0.005, 0.005, 0.12, 8), materials.steel, 0.26, 0.7, -0.04);
   root.add(powderReturn);
 
-  const primerTube = mesh(new CylinderGeometry(0.014, 0.014, 0.22, 14), materials.steel, -0.2, 0.68, 0.03);
+  const primerTube = mesh(new CylinderGeometry(0.016, 0.016, 0.26, 16, 1, true), materials.steel, -0.24, 0.7, 0.1);
   primerTube.material = materials.hopper;
+  primerTube.castShadow = false;
   root.add(primerTube);
-  root.add(mesh(new CylinderGeometry(0.015, 0.015, 0.018, 12), materials.primerTip, -0.2, 0.8, 0.03));
-  for (let i = 0; i < 7; i += 1) {
-    root.add(mesh(new CylinderGeometry(0.006, 0.006, 0.0035, 10), materials.primer, -0.2, 0.59 + i * 0.02, 0.03));
+  root.add(mesh(new CylinderGeometry(0.018, 0.018, 0.022, 14), materials.primerTip, -0.24, 0.84, 0.1));
+  for (let i = 0; i < 8; i += 1) {
+    root.add(mesh(new CylinderGeometry(0.007, 0.007, 0.004, 10), materials.primer, -0.24, 0.59 + i * 0.022, 0.1));
   }
 
   let caseDrop: Object3D | null = null;
@@ -289,10 +294,12 @@ export function createDillon(
     root.add(caseDrop);
   }
 
-  const chute = mesh(new BoxGeometry(0.28, 0.012, 0.05), materials.aluminum, 0.28, 0.2, 0.12);
-  chute.rotation.z = -0.35;
-  chute.rotation.y = 0.4;
+  const chute = mesh(new BoxGeometry(0.34, 0.01, 0.055), materials.aluminum, 0.36, 0.18, 0.16);
+  chute.rotation.z = -0.42;
+  chute.rotation.y = 0.28;
   root.add(chute);
+  root.add(mesh(new BoxGeometry(0.34, 0.03, 0.008), materials.aluminum, 0.36, 0.2, 0.188));
+  root.add(mesh(new BoxGeometry(0.34, 0.03, 0.008), materials.aluminum, 0.36, 0.2, 0.132));
 
   const eject = createCartridgeMesh(caliberId, true, materials, cache);
   eject.position.set(plateR + 0.05, 0.24, 0.05);
@@ -387,15 +394,15 @@ export function animatePress(
   }
 
   if (rig.powderBar) {
-    rig.powderBar.position.x = 0.15 + stroke * 0.04;
+    rig.powderBar.position.x = 0.2 + stroke * 0.04;
   }
   if (rig.powderReturn) {
-    rig.powderReturn.position.y = 0.66 + stroke * 0.02;
+    rig.powderReturn.position.y = 0.7 + stroke * 0.02;
   }
   if (rig.powderFill) {
     const fill = Math.max(0.12, Math.min(1, supplies / 90));
     rig.powderFill.scale.y = fill;
-    rig.powderFill.position.y = 0.64 + 0.055 * fill;
+    rig.powderFill.position.y = 0.68 + 0.06 * fill;
   }
   if (rig.caseDrop) {
     const drop = reducedMotion ? 0 : (phase * 1.4) % 1;
@@ -407,8 +414,9 @@ export function animatePress(
     rig.eject.visible = flying;
     if (flying) {
       const t = (phase - 0.62) / 0.38;
-      rig.eject.position.set(0.2 + t * 0.42, 0.24 + Math.sin(t * Math.PI) * 0.06 - t * 0.16, 0.1 + t * 0.18);
-      rig.eject.rotation.z = t * 1.1;
+      rig.eject.position.set(0.18 + t * 0.5, 0.26 + Math.sin(t * Math.PI) * 0.05 - t * 0.2, 0.08 + t * 0.22);
+      rig.eject.rotation.z = -Math.PI / 2 + t * 0.2;
+      rig.eject.rotation.x = 0.15;
     }
   }
   if (rig.driveArm) {

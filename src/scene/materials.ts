@@ -1,5 +1,6 @@
 import {
   Color,
+  DoubleSide,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   type Texture,
@@ -106,13 +107,15 @@ export function createBenchMaterials(woodMap: Texture, pegMap: Texture): BenchMa
       roughness: 0.94,
     }),
     hopper: new MeshPhysicalMaterial({
-      color: 0xe7f2fa,
-      metalness: 0.02,
-      roughness: 0.08,
-      transmission: 0.86,
-      thickness: 0.05,
+      color: 0xd7eefc,
+      metalness: 0.0,
+      roughness: 0.04,
+      transmission: 0.92,
+      thickness: 0.02,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.22,
+      depthWrite: false,
+      side: DoubleSide,
     }),
     primer: new MeshStandardMaterial({
       color: 0xd4b56a,

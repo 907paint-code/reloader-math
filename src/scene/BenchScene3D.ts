@@ -22,10 +22,10 @@ import { createPegboardTexture, createWoodTexture } from "./textures";
 import type { CameraMode, PressRig, SceneInput } from "./types";
 import { createWorkshop, type WorkshopRig } from "./workshop";
 
-const BENCH_POS = new Vector3(0.2, 0.98, 1.78);
-const BENCH_LOOK = new Vector3(0.0, 0.5, 0.0);
-const CLOSE_POS = new Vector3(0.06, 0.62, 0.74);
-const CLOSE_LOOK = new Vector3(0.0, 0.42, 0.0);
+const BENCH_POS = new Vector3(0.18, 1.06, 1.96);
+const BENCH_LOOK = new Vector3(0.02, 0.52, -0.02);
+const CLOSE_POS = new Vector3(-0.02, 0.58, 0.92);
+const CLOSE_LOOK = new Vector3(-0.06, 0.4, 0.02);
 const RANGE_POS = new Vector3(4.38, 1.08, 2.25);
 const RANGE_LOOK = new Vector3(4.38, 0.82, -0.12);
 
@@ -113,6 +113,13 @@ export class BenchScene3D {
     const rim = new DirectionalLight(0x9eb6d4, 0.28);
     rim.position.set(-1.1, 0.6, -0.8);
     this.scene.add(rim);
+
+    const rangeKey = new DirectionalLight(0xfff1d6, 1.05);
+    rangeKey.position.set(4.1, 2.1, 1.4);
+    this.scene.add(rangeKey);
+    const rangeFill = new PointLight(0xd7e4f2, 1.4, 4.2, 1.6);
+    rangeFill.position.set(4.4, 1.5, 0.8);
+    this.scene.add(rangeFill);
 
     this.camera.position.copy(BENCH_POS);
     this.camera.lookAt(BENCH_LOOK);

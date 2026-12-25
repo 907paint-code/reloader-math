@@ -269,37 +269,53 @@ export function createWorkshop(materials: BenchMaterials, cache: Cache): Worksho
       primerTray.add(primer);
     }
 
+    const binW = 0.42;
+    const binH = press.catchStyle === "can" ? 0.22 : 0.18;
+    const binD = 0.3;
+    const wall = 0.016;
     if (press.catchStyle === "can") {
-      catchBin.add(openContainer(0.34, 0.2, 0.24, 0.016, materials.olive));
+      catchBin.add(openContainer(binW, binH, binD, wall, materials.olive));
     } else if (press.catchStyle === "bin") {
-      const bin = openContainer(0.34, 0.16, 0.24, 0.014, materials.dillonBlue);
-      bin.rotation.z = -0.08;
-      catchBin.add(bin);
+      catchBin.add(openContainer(binW, binH, binD, wall, materials.dillonBlue));
     } else {
       catchBin.add(box(0.36, 0.03, 0.24, materials.wood, 0, 0.015, 0));
       catchBin.add(box(0.32, 0.02, 0.2, materials.rubber, 0, 0.03, 0));
     }
 
     const fill = pileCount(loaded, press.catchStyle === "can" ? 16 : 12);
-    const floorY = press.catchStyle === "tray" ? 0.05 : 0.03;
+    const tray = press.catchStyle === "tray";
+    const innerHalfW = binW / 2 - wall - 0.012;
+    const innerHalfD = binD / 2 - wall - 0.012;
     for (let i = 0; i < fill; i += 1) {
-      const col = i % 3;
-      const row = Math.floor(i / 3);
       const round = createCartridgeMesh(caliberId, true, materials, cache);
-      round.position.set(
-        0.72 - 0.07 + col * 0.07,
-        floorY + metrics.caseLen * 0.02,
-        0.34 - 0.05 + row * 0.05,
-      );
-      round.rotation.z = (col - 1) * 0.18;
-      round.rotation.x = 0.35;
-      contents.add(round);
+      if (tray) {
+        const col = i % 3;
+        const row = Math.floor(i / 3);
+        round.position.set(-0.07 + col * 0.07, 0.05, -0.05 + row * 0.05);
+        round.rotation.z = (col - 1) * 0.12;
+        round.rotation.x = 0.2;
+        catchBin.add(round);
+        continue;
+      }
+      const cols = 3;
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const layer = Math.floor(row / 3);
+      const rowInLayer = row % 3;
+      const headX = -Math.min(innerHalfW - 0.03, metrics.overallLen * 0.46);
+      const x = headX + col * 0.012;
+      const z = -0.08 + rowInLayer * 0.06;
+      const y = wall + metrics.caseRadius + 0.008 + layer * (metrics.caseRadius * 2.1);
+      round.position.set(x, y, Math.max(-innerHalfD + 0.035, Math.min(innerHalfD - 0.035, z)));
+      round.rotation.z = -Math.PI / 2;
+      round.rotation.y = (col - 1) * 0.05;
+      catchBin.add(round);
     }
 
     if (pressIndex === 0) {
       powderStand.add(cyl(0.045, 0.05, 0.12, materials.steel, 0, 0.06, 0));
-      const hopper = cyl(0.038, 0.038, 0.1, materials.steel, 0, 0.16, 0);
-      hopper.material = materials.hopper;
+      const hopper = new Mesh(new CylinderGeometry(0.04, 0.04, 0.12, 22, 1, true), materials.hopper);
+      hopper.position.set(0, 0.17, 0);
       powderStand.add(hopper);
       const fillH = 0.08 * Math.max(0.12, Math.min(1, supplies / 80));
       powderStand.add(cyl(0.032, 0.032, fillH, materials.powder, 0, 0.12 + fillH / 2, 0));
