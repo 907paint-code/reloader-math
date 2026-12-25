@@ -13,13 +13,13 @@ function makeCanvas(size: number): { canvas: HTMLCanvasElement; ctx: CanvasRende
 
 export function createWoodTexture(): CanvasTexture {
   const { canvas, ctx } = makeCanvas(512);
-  ctx.fillStyle = "#b07a42";
+  ctx.fillStyle = "#6e4524";
   ctx.fillRect(0, 0, 512, 512);
 
   for (let i = 0; i < 46; i += 1) {
     const y = (i / 46) * 512;
-    const shade = 140 + ((i * 17) % 40);
-    ctx.strokeStyle = `rgba(${shade}, ${Math.floor(shade * 0.62)}, ${Math.floor(shade * 0.32)}, 0.38)`;
+    const shade = 92 + ((i * 17) % 36);
+    ctx.strokeStyle = `rgba(${shade}, ${Math.floor(shade * 0.58)}, ${Math.floor(shade * 0.28)}, 0.42)`;
     ctx.lineWidth = 1.4 + (i % 3);
     ctx.beginPath();
     ctx.moveTo(0, y);
@@ -51,19 +51,18 @@ export function createWoodTexture(): CanvasTexture {
 
 export function createPegboardTexture(): CanvasTexture {
   const { canvas, ctx } = makeCanvas(512);
-  ctx.fillStyle = "#cbb892";
+  ctx.fillStyle = "#b8986c";
   ctx.fillRect(0, 0, 512, 512);
-  ctx.fillStyle = "#b39a72";
   for (let y = 16; y < 512; y += 28) {
     for (let x = 16; x < 512; x += 28) {
+      ctx.fillStyle = "#6d5436";
       ctx.beginPath();
-      ctx.arc(x, y, 4.2, 0, Math.PI * 2);
+      ctx.arc(x, y, 4.4, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "#8d7654";
+      ctx.fillStyle = "#2a1c10";
       ctx.beginPath();
-      ctx.arc(x + 0.6, y + 0.8, 2.2, 0, Math.PI * 2);
+      ctx.arc(x + 0.4, y + 0.5, 2.6, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "#b39a72";
     }
   }
   const texture = new CanvasTexture(canvas);

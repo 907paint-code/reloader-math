@@ -554,6 +554,38 @@ h1 {
   text-align: center;
 }
 
+.milestone-badge {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.milestone-toast {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: min(280px, calc(100vw - 32px));
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(20, 16, 12, 0.88);
+  color: #f4efe4;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+
+.milestone-toast strong {
+  font-size: 13px;
+}
+
+.milestone-toast span {
+  font-size: 12px;
+  color: #d7c49a;
+}
+
 @media (max-width: 720px) {
   .page {
     padding: 16px 12px 32px;
@@ -565,14 +597,21 @@ h1 {
   }
 
   .viewport-status {
-    max-width: calc(100% - 24px);
-    right: 12px;
-    top: 10px;
+    width: max-content;
+    max-width: min(62%, 220px);
+    right: auto;
+    top: 8px;
+    left: 8px;
+    padding: 5px 8px;
+    border-radius: 999px;
   }
 
   .viewport-status strong {
-    font-size: 12px;
+    font-size: 11px;
     padding-right: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .viewport-controls {

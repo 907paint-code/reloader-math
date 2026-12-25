@@ -6,6 +6,7 @@ import { ResetDialog } from "./components/ResetDialog";
 import { WelcomeBanner } from "./components/WelcomeBanner";
 import { fmtInt, fmtMoney } from "./game/format";
 import { ACCESSORIES } from "./data/accessories";
+import { MILESTONES, milestoneCount } from "./data/milestones";
 import {
   pendingSavings,
   rangePayoutMultiplier,
@@ -444,6 +445,9 @@ export default function App() {
         <section className="card">
           <div className="card-head">
             <h2>Command Line & Bench Log</h2>
+            <span className="milestone-badge">
+              {milestoneCount(game.state.milestones)}/{MILESTONES.length} milestones
+            </span>
             <button type="button" className="btn" onClick={() => game.setResetOpen(true)}>
               Reset Bench
             </button>
@@ -475,6 +479,13 @@ export default function App() {
           offline press time. Pull the handle or press Space to stroke.
         </p>
       </div>
+
+      {game.milestoneToast ? (
+        <div className="milestone-toast" role="status">
+          <strong>{game.milestoneToast.name}</strong>
+          <span>{game.milestoneToast.note}</span>
+        </div>
+      ) : null}
 
       <ResetDialog
         open={game.resetOpen}

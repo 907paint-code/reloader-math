@@ -1,4 +1,5 @@
 import { emptyAccessories, type AccessoryState } from "../data/accessories";
+import { emptyMilestones, MILESTONES, type MilestoneState } from "../data/milestones";
 import { CALIBERS, STARTER_CALIBER_ID, emptyCaliberMap, getCaliber } from "../data/calibers";
 import { PRESSES } from "../data/presses";
 import {
@@ -19,6 +20,7 @@ export function createInitialState(now = Date.now()): GameState {
     supplies: emptyCaliberMap(STARTER_SUPPLIES),
     loaded: emptyCaliberMap(0),
     accessories: emptyAccessories(),
+    milestones: emptyMilestones(),
     isLoading: false,
     totalLoaded: 0,
     totalShot: 0,
@@ -130,6 +132,7 @@ export function sanitizeState(raw: unknown, now = Date.now()): GameState | null 
     supplies: asCountMap(source.supplies, emptyCaliberMap(0)),
     loaded: asCountMap(source.loaded, emptyCaliberMap(0)),
     accessories: asAccessories(source.accessories),
+    milestones: asMilestones(source.milestones),
     isLoading: Boolean(source.isLoading),
     totalLoaded: Math.max(0, Math.floor(asFiniteNumber(source.totalLoaded, 0))),
     totalShot: Math.max(0, Math.floor(asFiniteNumber(source.totalShot, 0))),
@@ -138,6 +141,16 @@ export function sanitizeState(raw: unknown, now = Date.now()): GameState | null 
     nextLogId,
     lastTickAt: asFiniteNumber(source.lastTickAt, now),
   };
+}
+
+function asMilestones(value: unknown): MilestoneState {
+  const next = emptyMilestones();
+  if (!value || typeof value !== "object") return next;
+  const source = value as Partial<MilestoneState>;
+  for (const entry of MILESTONES) {
+    next[entry.id] = Boolean(source[entry.id]);
+  }
+  return next;
 }
 
 function asAccessories(value: unknown): AccessoryState {

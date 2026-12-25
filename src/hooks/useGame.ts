@@ -15,7 +15,9 @@ import {
   shootAllCalibers,
   shootRounds,
 } from "../game/engine";
+import { applyMilestones } from "../game/milestones";
 import type { BenchTab, GameState } from "../game/types";
+import type { Milestone } from "../data/milestones";
 import { bootGame, resetBootCache, saveState } from "../persist/storage";
 import type { RangeFlash } from "../visual/scene";
 
@@ -29,6 +31,8 @@ export function useGame() {
   const [resetOpen, setResetOpen] = useState(false);
   const [strokePulse, setStrokePulse] = useState(false);
   const [rangeFlash, setRangeFlash] = useState<RangeFlash | null>(null);
+  const [milestoneToast, setMilestoneToast] = useState<Milestone | null>(null);
+  const milestoneTimer = useRef<number | null>(null);
   const pulseTimer = useRef<number | null>(null);
   const flashTimer = useRef<number | null>(null);
   const stateRef = useRef(state);
@@ -49,9 +53,15 @@ export function useGame() {
   }, []);
 
   const commit = useCallback((next: GameState) => {
-    stateRef.current = next;
-    setState(next);
-    saveState(next);
+    const applied = applyMilestones(next);
+    stateRef.current = applied.state;
+    setState(applied.state);
+    saveState(applied.state);
+    if (applied.unlocked[0]) {
+      setMilestoneToast(applied.unlocked[0]);
+      if (milestoneTimer.current !== null) window.clearTimeout(milestoneTimer.current);
+      milestoneTimer.current = window.setTimeout(() => setMilestoneToast(null), 2800);
+    }
   }, []);
 
   const apply = useCallback(
@@ -96,6 +106,7 @@ export function useGame() {
       window.removeEventListener("pagehide", onPageHide);
       if (pulseTimer.current !== null) window.clearTimeout(pulseTimer.current);
       if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
+      if (milestoneTimer.current !== null) window.clearTimeout(milestoneTimer.current);
     };
   }, [commit, pulseStroke]);
 
@@ -176,6 +187,7 @@ export function useGame() {
     confirmReset,
     strokePulse,
     rangeFlash,
+    milestoneToast,
     buy,
     buyMax,
     brass,

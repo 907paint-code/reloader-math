@@ -15,6 +15,8 @@ export interface AccessoryState {
   steelRack: boolean;
 }
 
+export type { MilestoneState } from "../data/milestones";
+
 export interface GameState {
   version: number;
   cash: number;
@@ -24,6 +26,7 @@ export interface GameState {
   supplies: Record<string, number>;
   loaded: Record<string, number>;
   accessories: AccessoryState;
+  milestones: import("../data/milestones").MilestoneState;
   isLoading: boolean;
   totalLoaded: number;
   totalShot: number;

@@ -12,6 +12,7 @@ import {
   setLoading,
   shootRounds,
 } from "./engine";
+import { applyMilestones } from "./milestones";
 import { createInitialState, sanitizeState } from "./state";
 
 describe("Reloader Math engine", () => {
@@ -134,5 +135,32 @@ describe("Reloader Math engine", () => {
     expect(restored?.accessories.bulkRack).toBe(false);
     const legacy = sanitizeState({ ...createInitialState(0), accessories: undefined }, 0);
     expect(legacy?.accessories).toEqual({ tumbler: false, bulkRack: false, steelRack: false });
+  });
+
+  it("unlocks and persists bench milestones", () => {
+    const loaded = applyMilestones({ ...createInitialState(0), totalLoaded: 50 }, 0);
+    expect(loaded.unlocked.map((entry) => entry.id)).toEqual(["firstBox"]);
+    expect(loaded.state.milestones.firstBox).toBe(true);
+
+    const saved = applyMilestones(
+      {
+        ...createInitialState(0),
+        totalNetSaved: 100,
+        pressIndex: 4,
+        ownedCalibers: ["9mm", "65cm", "338lm"],
+      },
+      0,
+    ).state;
+    expect(saved.milestones.reloaderMath).toBe(true);
+    expect(saved.milestones.blueKoolAid).toBe(true);
+    expect(saved.milestones.longRangeClub).toBe(true);
+    expect(saved.milestones.magnumBench).toBe(true);
+    expect(saved.milestones.fullAutoDrive).toBe(true);
+
+    const restored = sanitizeState(JSON.parse(JSON.stringify(saved)), 0);
+    expect(restored?.milestones.fullAutoDrive).toBe(true);
+    expect(restored?.milestones.firstBox).toBe(false);
+    const legacy = sanitizeState({ ...createInitialState(0), milestones: undefined }, 0);
+    expect(legacy?.milestones.firstBox).toBe(false);
   });
 });

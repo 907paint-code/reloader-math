@@ -9,6 +9,7 @@ import {
   PMREMGenerator,
   PointLight,
   Scene,
+  SpotLight,
   SRGBColorSpace,
   Vector3,
   WebGLRenderer,
@@ -17,7 +18,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { createCartridgeCache, disposeCartridgeCache } from "./cartridge";
 import { createBenchMaterials, disposeMaterials } from "./materials";
 import { animatePress, createPressRig } from "./presses";
-import { createRangeBay } from "./rangeBay";
+import { createRangeBay, createRangeMuzzle } from "./rangeBay";
 import { createPegboardTexture, createWoodTexture } from "./textures";
 import type { CameraMode, PressRig, SceneInput } from "./types";
 import { createWorkshop, type WorkshopRig } from "./workshop";
@@ -37,6 +38,7 @@ export class BenchScene3D {
   private readonly cache = createCartridgeCache();
   private readonly workshop: WorkshopRig;
   private readonly rangeBay;
+  private readonly muzzle;
   private readonly wood;
   private readonly peg;
   private readonly pmrem: PMREMGenerator;
@@ -62,7 +64,7 @@ export class BenchScene3D {
     });
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.0;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.setClearColor(new Color(0x1a140e), 1);
@@ -70,6 +72,7 @@ export class BenchScene3D {
     this.pmrem = new PMREMGenerator(this.renderer);
     const room = new RoomEnvironment();
     this.scene.environment = this.pmrem.fromScene(room, 0.04).texture;
+    this.scene.environmentIntensity = 0.5;
     room.traverse((child) => {
       const mesh = child as { geometry?: { dispose: () => void }; material?: { dispose: () => void } };
       mesh.geometry?.dispose();
@@ -81,32 +84,39 @@ export class BenchScene3D {
     this.materials = createBenchMaterials(this.wood, this.peg);
     this.workshop = createWorkshop(this.materials, this.cache);
     this.rangeBay = createRangeBay(this.materials, this.cache);
+    this.muzzle = createRangeMuzzle(this.materials);
     this.scene.add(this.workshop.root);
     this.scene.add(this.rangeBay.root);
-    this.scene.background = new Color(0x241c14);
+    this.scene.add(this.camera);
+    this.camera.add(this.muzzle.root);
+    this.scene.background = new Color(0x1a140f);
 
-    const hemi = new HemisphereLight(0xffe2c0, 0x2a2218, 0.42);
+    const hemi = new HemisphereLight(0xffd7a8, 0x1a140e, 0.2);
     this.scene.add(hemi);
-    this.scene.add(new AmbientLight(0xfff1dc, 0.12));
+    this.scene.add(new AmbientLight(0xffe2c4, 0.05));
 
-    const key = new DirectionalLight(0xffe6c4, 1.15);
-    key.position.set(-0.6, 1.8, 0.9);
+    const key = new DirectionalLight(0xffe0b8, 1.28);
+    key.position.set(-0.55, 2.05, 0.85);
     key.castShadow = true;
-    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.bias = -0.0008;
     key.shadow.camera.near = 0.2;
     key.shadow.camera.far = 8;
-    key.shadow.camera.left = -1.6;
-    key.shadow.camera.right = 1.6;
-    key.shadow.camera.top = 1.6;
-    key.shadow.camera.bottom = -1.2;
+    key.shadow.camera.left = -1.8;
+    key.shadow.camera.right = 1.8;
+    key.shadow.camera.top = 1.8;
+    key.shadow.camera.bottom = -1.3;
     this.scene.add(key);
 
-    const task = new PointLight(0xffe0b0, 2.6, 3.6, 1.4);
-    task.position.set(0.05, 1.4, 0.28);
+    const task = new SpotLight(0xffd2a0, 3.4, 4.2, Math.PI / 5.2, 0.42, 1.15);
+    task.position.set(0.02, 1.62, 0.22);
+    task.target.position.set(0.0, 0.02, 0.05);
     task.castShadow = true;
+    task.shadow.mapSize.set(1024, 1024);
     this.scene.add(task);
+    this.scene.add(task.target);
 
-    const fill = new DirectionalLight(0xc9d8ea, 0.42);
+    const fill = new DirectionalLight(0xb9cbe0, 0.22);
     fill.position.set(0.95, 0.75, 1.15);
     this.scene.add(fill);
 
@@ -187,6 +197,7 @@ export class BenchScene3D {
   render(now: number, input: SceneInput): void {
     this.setInput(input);
     this.rangeBay.update(input.rangeFlash, now, input.caliberId, input.accessories.steelRack);
+    this.muzzle.update(this.cameraMode === "range", input.rangeFlash, now, input.caliberId, input.reducedMotion);
     this.updateCamera(input.reducedMotion);
     this.renderer.render(this.scene, this.camera);
   }

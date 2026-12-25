@@ -76,16 +76,36 @@ function addDie(
   }
 }
 
-function addCurvedHandle(parent: Group, materials: BenchMaterials, color: Material): Group {
+function addCurvedHandle(
+  parent: Group,
+  materials: BenchMaterials,
+  color: Material,
+  raised = false,
+): Group {
   const handle = new Group();
-  const curve = new CatmullRomCurve3([
-    new Vector3(0, 0, 0),
-    new Vector3(0.12, -0.02, 0.01),
-    new Vector3(0.24, -0.08, 0.02),
-    new Vector3(0.32, -0.16, 0.02),
-  ]);
+  const curve = raised
+    ? new CatmullRomCurve3([
+        new Vector3(0, 0, 0),
+        new Vector3(0.1, 0.03, 0.01),
+        new Vector3(0.2, 0.04, 0.02),
+        new Vector3(0.3, 0.02, 0.02),
+      ])
+    : new CatmullRomCurve3([
+        new Vector3(0, 0, 0),
+        new Vector3(0.12, -0.02, 0.01),
+        new Vector3(0.24, -0.08, 0.02),
+        new Vector3(0.32, -0.16, 0.02),
+      ]);
   handle.add(mesh(new TubeGeometry(curve, 24, 0.016, 12, false), color));
-  handle.add(mesh(new SphereGeometry(0.034, 16, 12), materials.rubber, 0.34, -0.18, 0.02));
+  handle.add(
+    mesh(
+      new SphereGeometry(0.034, 16, 12),
+      materials.rubber,
+      raised ? 0.32 : 0.34,
+      raised ? 0.01 : -0.18,
+      0.02,
+    ),
+  );
   parent.add(handle);
   return handle;
 }
@@ -164,8 +184,8 @@ export function createSingleStage(
   linkage.add(mesh(new CylinderGeometry(0.012, 0.012, 0.03, 10), materials.darkSteel, 0.18, 0.08, 0.05));
   root.add(linkage);
 
-  const handle = addCurvedHandle(root, materials, materials.steel);
-  handle.position.set(0.16, 0.2, 0.05);
+  const handle = addCurvedHandle(root, materials, materials.steel, true);
+  handle.position.set(0.17, 0.33, 0.06);
 
   return {
     root,
@@ -183,8 +203,8 @@ export function createSingleStage(
     stationCases: [live],
     stations: 1,
     ramTravel: 0.13 + metrics.caseLen * 0.2,
-    handleRest: -0.15,
-    handlePull: 0.55,
+    handleRest: 0.62,
+    handlePull: -0.82,
   };
 }
 
@@ -259,38 +279,62 @@ export function createDillon(
   );
   ram.add(shellplate);
 
-  const hopper = mesh(new CylinderGeometry(0.05, 0.052, 0.18, 28, 1, true), materials.steel, 0.2, 0.78, -0.04);
+  const powderX = 0.15;
+  const powderZ = -0.02;
+  const toolY = heavy ? 0.62 : 0.54;
+  root.add(mesh(new CylinderGeometry(0.02, 0.022, 0.1, 16), materials.aluminum, powderX, toolY + 0.08, powderZ));
+  root.add(mesh(new CylinderGeometry(0.028, 0.028, 0.018, 16), materials.aluminum, powderX, toolY + 0.14, powderZ));
+  root.add(mesh(new CylinderGeometry(0.005, 0.005, 0.16, 8), materials.steel, powderX + 0.04, toolY + 0.16, powderZ));
+  const hopper = mesh(
+    new CylinderGeometry(0.048, 0.05, 0.16, 28, 1, true),
+    materials.steel,
+    powderX,
+    toolY + 0.24,
+    powderZ,
+  );
   hopper.material = materials.hopper;
   hopper.castShadow = false;
   root.add(hopper);
-  const hopperRim = mesh(new TorusGeometry(0.051, 0.004, 8, 24), materials.aluminum, 0.2, 0.87, -0.04);
+  const hopperRim = mesh(new TorusGeometry(0.049, 0.004, 8, 24), materials.aluminum, powderX, toolY + 0.32, powderZ);
   hopperRim.rotation.x = Math.PI / 2;
   root.add(hopperRim);
-  const powderFill = mesh(new CylinderGeometry(0.04, 0.04, 0.12, 18), materials.powder, 0.2, 0.74, -0.04);
+  const powderFill = mesh(new CylinderGeometry(0.038, 0.038, 0.1, 18), materials.powder, powderX, toolY + 0.2, powderZ);
   root.add(powderFill);
-  const powderBar = mesh(new BoxGeometry(0.092, 0.02, 0.04), materials.aluminum, 0.2, 0.66, -0.04);
+  const powderBar = mesh(new BoxGeometry(0.09, 0.018, 0.038), materials.aluminum, powderX, toolY + 0.12, powderZ);
   root.add(powderBar);
-  const powderReturn = mesh(new CylinderGeometry(0.005, 0.005, 0.12, 8), materials.steel, 0.26, 0.7, -0.04);
+  const powderReturn = mesh(new CylinderGeometry(0.005, 0.005, 0.11, 8), materials.steel, powderX + 0.055, toolY + 0.16, powderZ);
   root.add(powderReturn);
 
-  const primerTube = mesh(new CylinderGeometry(0.016, 0.016, 0.26, 16, 1, true), materials.steel, -0.24, 0.7, 0.1);
+  const primerX = -0.23;
+  const primerZ = 0.08;
+  root.add(mesh(new BoxGeometry(0.05, 0.08, 0.04), materials.darkSteel, -0.19, 0.5, primerZ));
+  root.add(mesh(new BoxGeometry(0.07, 0.018, 0.036), materials.steel, primerX + 0.02, 0.54, primerZ));
+  root.add(hexBolt(materials, -0.19, 0.52, primerZ + 0.024));
+  const primerTube = mesh(new CylinderGeometry(0.015, 0.015, 0.24, 16, 1, true), materials.steel, primerX, 0.66, primerZ);
   primerTube.material = materials.hopper;
   primerTube.castShadow = false;
   root.add(primerTube);
-  root.add(mesh(new CylinderGeometry(0.018, 0.018, 0.022, 14), materials.primerTip, -0.24, 0.84, 0.1));
+  root.add(mesh(new CylinderGeometry(0.017, 0.017, 0.02, 14), materials.primerTip, primerX, 0.79, primerZ));
   for (let i = 0; i < 8; i += 1) {
-    root.add(mesh(new CylinderGeometry(0.007, 0.007, 0.004, 10), materials.primer, -0.24, 0.59 + i * 0.022, 0.1));
+    root.add(mesh(new CylinderGeometry(0.0065, 0.0065, 0.004, 10), materials.primer, primerX, 0.56 + i * 0.02, primerZ));
   }
 
   let caseDrop: Object3D | null = null;
   if (look.casefeeder) {
-    root.add(mesh(new CylinderGeometry(0.17, 0.1, 0.11, 28), materials.dillonBlue, 0, heavy ? 1.02 : 0.95, -0.08));
-    root.add(mesh(new CylinderGeometry(0.12, 0.12, 0.024, 22), materials.dillonBlueDark, 0, heavy ? 1.08 : 1.01, -0.08));
-    const tube = mesh(new CylinderGeometry(0.02, 0.02, 0.3, 12), materials.steel, 0.02, heavy ? 0.82 : 0.76, -0.02);
+    const bowlY = heavy ? 1.04 : 0.97;
+    root.add(mesh(new CylinderGeometry(0.018, 0.02, bowlY - 0.22, 12), materials.steel, 0.22, (bowlY + 0.22) / 2, -0.16));
+    root.add(mesh(new BoxGeometry(0.06, 0.03, 0.05), materials.darkSteel, 0.2, 0.28, -0.14));
+    root.add(hexBolt(materials, 0.2, 0.3, -0.11));
+    root.add(mesh(new BoxGeometry(0.18, 0.02, 0.03), materials.steel, 0.13, bowlY - 0.02, -0.14));
+    root.add(mesh(new CylinderGeometry(0.17, 0.1, 0.11, 28), materials.dillonBlue, 0.06, bowlY, -0.12));
+    root.add(mesh(new CylinderGeometry(0.12, 0.12, 0.024, 22), materials.dillonBlueDark, 0.06, bowlY + 0.06, -0.12));
+    const tube = mesh(new CylinderGeometry(0.018, 0.018, bowlY - 0.42, 12, 1, true), materials.steel, 0.05, (bowlY + 0.34) / 2, -0.04);
     tube.material = materials.hopper;
+    tube.castShadow = false;
     root.add(tube);
+    root.add(mesh(new BoxGeometry(0.05, 0.02, 0.04), materials.aluminum, 0.04, 0.34, 0.0));
     caseDrop = createCartridgeMesh(caliberId, false, materials, cache);
-    caseDrop.position.set(0.02, heavy ? 0.88 : 0.82, -0.02);
+    caseDrop.position.set(0.05, bowlY - 0.12, -0.04);
     root.add(caseDrop);
   }
 
@@ -316,31 +360,33 @@ export function createDillon(
   let driveArm: Object3D | null = null;
   let readout: Mesh | null = null;
   if (look.autoDrive) {
-    root.add(mesh(new BoxGeometry(0.16, 0.18, 0.12), materials.aluminum, -0.32, 0.18, 0.1));
+    root.add(mesh(new BoxGeometry(0.17, 0.22, 0.12), materials.aluminum, -0.33, 0.2, 0.1));
     for (let i = 0; i < 5; i += 1) {
-      root.add(mesh(new BoxGeometry(0.15, 0.008, 0.01), materials.darkSteel, -0.32, 0.12 + i * 0.018, 0.162));
+      root.add(mesh(new BoxGeometry(0.15, 0.007, 0.01), materials.darkSteel, -0.33, 0.12 + i * 0.016, 0.162));
     }
-    led = mesh(new SphereGeometry(0.01, 12, 10), materials.ledOff, -0.37, 0.24, 0.165);
+    led = mesh(new SphereGeometry(0.009, 12, 10), materials.ledOff, -0.405, 0.292, 0.165);
     root.add(led);
-    root.add(mesh(new CylinderGeometry(0.016, 0.016, 0.014, 14), materials.estop, -0.27, 0.24, 0.165));
+    root.add(mesh(new CylinderGeometry(0.016, 0.016, 0.014, 14), materials.estop, -0.27, 0.28, 0.165));
     readout = mesh(
-      new PlaneGeometry(0.08, 0.03),
+      new PlaneGeometry(0.1, 0.034),
       new MeshStandardMaterial({
-        map: createLabelTexture(look.autoDrive ? "RPM 45" : "IDLE", "#0d1a12", "#7dcea0"),
+        map: createLabelTexture("45 RDS/S", "#0d1a12", "#7dcea0"),
         emissive: 0x14301c,
-        emissiveIntensity: 0.6,
-        roughness: 0.4,
+        emissiveIntensity: 0.85,
+        roughness: 0.35,
       }),
-      -0.32,
-      0.18,
-      0.162,
+      -0.325,
+      0.278,
+      0.163,
     );
     root.add(readout);
+    root.add(mesh(new CylinderGeometry(0.018, 0.018, 0.03, 12), materials.darkSteel, -0.22, 0.16, 0.08));
+    root.add(mesh(new BoxGeometry(0.03, 0.04, 0.02), materials.steel, -0.2, 0.16, 0.08));
     const crank = new Group();
-    crank.add(mesh(new CylinderGeometry(0.01, 0.01, 0.16, 10), materials.steel, 0.08, 0, 0));
+    crank.add(mesh(new CylinderGeometry(0.01, 0.01, 0.14, 10), materials.steel, 0.07, 0, 0));
     crank.children[0].rotation.z = Math.PI / 2;
-    crank.add(mesh(new SphereGeometry(0.016, 10, 8), materials.darkSteel, 0.16, 0, 0));
-    crank.position.set(-0.22, 0.16, 0.1);
+    crank.add(mesh(new SphereGeometry(0.016, 10, 8), materials.darkSteel, 0.14, 0, 0));
+    crank.position.set(-0.2, 0.16, 0.08);
     root.add(crank);
     driveArm = crank;
   }
@@ -394,29 +440,33 @@ export function animatePress(
   }
 
   if (rig.powderBar) {
-    rig.powderBar.position.x = 0.2 + stroke * 0.04;
+    rig.powderBar.position.x = 0.15 + stroke * 0.035;
   }
   if (rig.powderReturn) {
-    rig.powderReturn.position.y = 0.7 + stroke * 0.02;
+    rig.powderReturn.position.y = (rig.stations >= 8 ? 0.78 : 0.7) + stroke * 0.02;
   }
   if (rig.powderFill) {
     const fill = Math.max(0.12, Math.min(1, supplies / 90));
+    const base = rig.stations >= 8 ? 0.82 : 0.74;
     rig.powderFill.scale.y = fill;
-    rig.powderFill.position.y = 0.68 + 0.06 * fill;
+    rig.powderFill.position.y = base + 0.05 * fill;
   }
   if (rig.caseDrop) {
     const drop = reducedMotion ? 0 : (phase * 1.4) % 1;
-    rig.caseDrop.position.y = 0.88 - drop * 0.26;
+    const top = rig.stations >= 8 ? 0.92 : 0.85;
+    rig.caseDrop.position.y = top - drop * 0.42;
     rig.caseDrop.visible = true;
   }
   if (rig.eject && rig.stations > 1) {
-    const flying = phase > 0.62;
+    const flying = phase > 0.58;
     rig.eject.visible = flying;
     if (flying) {
-      const t = (phase - 0.62) / 0.38;
-      rig.eject.position.set(0.18 + t * 0.5, 0.26 + Math.sin(t * Math.PI) * 0.05 - t * 0.2, 0.08 + t * 0.22);
-      rig.eject.rotation.z = -Math.PI / 2 + t * 0.2;
-      rig.eject.rotation.x = 0.15;
+      const t = Math.min(1, (phase - 0.58) / 0.4);
+      const slide = t * t;
+      rig.eject.position.set(0.2 + slide * 0.5, 0.28 - slide * 0.2, 0.1 + slide * 0.22);
+      rig.eject.rotation.z = -Math.PI / 2;
+      rig.eject.rotation.x = 0.08;
+      rig.eject.rotation.y = 0.28;
     }
   }
   if (rig.driveArm) {

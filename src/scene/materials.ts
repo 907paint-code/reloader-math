@@ -200,9 +200,13 @@ export function createBenchMaterials(woodMap: Texture, pegMap: Texture): BenchMa
       material.envMapIntensity = 1.15;
     }
   }
-  materials.brass.envMapIntensity = 1.7;
-  materials.copper.envMapIntensity = 1.55;
-  materials.steel.envMapIntensity = 1.6;
+  materials.brass.envMapIntensity = 1.35;
+  materials.copper.envMapIntensity = 1.25;
+  materials.steel.envMapIntensity = 1.2;
+  materials.wood.envMapIntensity = 0.28;
+  materials.pegboard.envMapIntensity = 0.22;
+  materials.wood.roughness = 0.78;
+  materials.pegboard.roughness = 0.9;
   return materials;
 }
 
