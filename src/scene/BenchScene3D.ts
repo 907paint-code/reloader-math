@@ -7,6 +7,8 @@ import {
   PCFShadowMap,
   PerspectiveCamera,
   PMREMGenerator,
+  Raycaster,
+  Vector2,
   PointLight,
   Scene,
   SpotLight,
@@ -27,8 +29,8 @@ const BENCH_POS = new Vector3(0.18, 1.06, 1.96);
 const BENCH_LOOK = new Vector3(0.02, 0.52, -0.02);
 const CLOSE_POS = new Vector3(-0.02, 0.58, 0.92);
 const CLOSE_LOOK = new Vector3(-0.06, 0.4, 0.02);
-const RANGE_POS = new Vector3(4.38, 1.08, 2.25);
-const RANGE_LOOK = new Vector3(4.38, 0.82, -0.12);
+const RANGE_POS = new Vector3(6.58, 1.16, 2.32);
+const RANGE_LOOK = new Vector3(6.58, 0.96, -0.18);
 
 export class BenchScene3D {
   readonly renderer: WebGLRenderer;
@@ -54,6 +56,8 @@ export class BenchScene3D {
   private readonly camLook = BENCH_LOOK.clone();
   private pointerX = 0;
   private pointerY = 0;
+  private readonly raycaster = new Raycaster();
+  private readonly pointerNdc = new Vector2();
 
   private constructor(canvas: HTMLCanvasElement) {
     this.renderer = new WebGLRenderer({
@@ -125,10 +129,10 @@ export class BenchScene3D {
     this.scene.add(rim);
 
     const rangeKey = new DirectionalLight(0xfff1d6, 1.05);
-    rangeKey.position.set(4.1, 2.1, 1.4);
+    rangeKey.position.set(6.3, 2.1, 1.4);
     this.scene.add(rangeKey);
     const rangeFill = new PointLight(0xd7e4f2, 1.4, 4.2, 1.6);
-    rangeFill.position.set(4.4, 1.5, 0.8);
+    rangeFill.position.set(6.6, 1.5, 0.8);
     this.scene.add(rangeFill);
 
     this.camera.position.copy(BENCH_POS);
@@ -196,10 +200,34 @@ export class BenchScene3D {
 
   render(now: number, input: SceneInput): void {
     this.setInput(input);
+    this.workshop.update(now, input.reducedMotion);
     this.rangeBay.update(input.rangeFlash, now, input.caliberId, input.accessories.steelRack);
     this.muzzle.update(this.cameraMode === "range", input.rangeFlash, now, input.caliberId, input.reducedMotion);
     this.updateCamera(input.reducedMotion);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  pick(clientX: number, clientY: number, canvas: HTMLCanvasElement): "stroke" | "brass" | "shoot" | null {
+    if (this.cameraMode === "range") return null;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    this.pointerNdc.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -(((clientY - rect.top) / rect.height) * 2 - 1),
+    );
+    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+    const targets = [this.workshop.brassTray, this.workshop.catchBin];
+    if (this.press) targets.push(this.press.root);
+    const hits = this.raycaster.intersectObjects(targets, true);
+    for (const hit of hits) {
+      let node: typeof hit.object | null = hit.object;
+      while (node) {
+        const pick = node.userData.pick;
+        if (pick === "stroke" || pick === "brass" || pick === "shoot") return pick;
+        node = node.parent;
+      }
+    }
+    return null;
   }
 
   dispose(): void {

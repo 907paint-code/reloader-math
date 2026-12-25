@@ -132,6 +132,8 @@ export default function App() {
           ownedCalibers={game.state.ownedCalibers}
           accessories={game.state.accessories}
           onPull={game.pull}
+          onScrounge={game.brass}
+          onShoot={() => game.shoot()}
         />
 
         <section className="hud-strip">

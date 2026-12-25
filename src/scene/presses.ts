@@ -153,6 +153,7 @@ export function createSingleStage(
   cache: Cache,
 ): PressRig {
   const root = new Group();
+  root.userData.pick = "stroke";
   const look = getCartridgeLook(caliberId);
   const metrics = cartridgeMetrics(look);
 
@@ -219,6 +220,7 @@ export function createDillon(
   const metrics = cartridgeMetrics(cart);
   const heavy = look.stations >= 8;
   const root = new Group();
+  root.userData.pick = "stroke";
   const frame = heavy ? materials.dillonBlueDark : materials.dillonBlue;
   const plateR = heavy ? 0.155 : look.stations >= 5 ? 0.138 : 0.125;
 
@@ -364,19 +366,19 @@ export function createDillon(
     for (let i = 0; i < 5; i += 1) {
       root.add(mesh(new BoxGeometry(0.15, 0.007, 0.01), materials.darkSteel, -0.33, 0.12 + i * 0.016, 0.162));
     }
-    led = mesh(new SphereGeometry(0.009, 12, 10), materials.ledOff, -0.405, 0.292, 0.165);
+    led = mesh(new SphereGeometry(0.009, 12, 10), materials.ledOff, -0.398, 0.298, 0.165);
     root.add(led);
-    root.add(mesh(new CylinderGeometry(0.016, 0.016, 0.014, 14), materials.estop, -0.27, 0.28, 0.165));
+    root.add(mesh(new CylinderGeometry(0.013, 0.013, 0.014, 14), materials.estop, -0.248, 0.298, 0.165));
     readout = mesh(
-      new PlaneGeometry(0.1, 0.034),
+      new PlaneGeometry(0.092, 0.03),
       new MeshStandardMaterial({
         map: createLabelTexture("45 RDS/S", "#0d1a12", "#7dcea0"),
         emissive: 0x14301c,
         emissiveIntensity: 0.85,
         roughness: 0.35,
       }),
-      -0.325,
-      0.278,
+      -0.323,
+      0.262,
       0.163,
     );
     root.add(readout);

@@ -100,6 +100,18 @@ p {
   cursor: pointer;
 }
 
+.bench-hover {
+  position: absolute;
+  z-index: 4;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(16, 12, 8, 0.82);
+  color: #f4efe4;
+  font-size: 12px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
 .viewport-status {
   position: absolute;
   top: 12px;

@@ -19,6 +19,8 @@ interface BenchViewportProps {
   ownedCalibers: string[];
   accessories: SceneAccessories;
   onPull: () => void;
+  onScrounge: () => void;
+  onShoot: () => void;
 }
 
 export function BenchViewport({
@@ -32,6 +34,8 @@ export function BenchViewport({
   ownedCalibers,
   accessories,
   onPull,
+  onScrounge,
+  onShoot,
 }: BenchViewportProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fallbackRef = useRef<HTMLCanvasElement | null>(null);
@@ -42,6 +46,8 @@ export function BenchViewport({
   const autoRange = useRef(false);
   const rangeReturnTimer = useRef<number | null>(null);
   const [muted, setMutedState] = useState(() => isMuted());
+  const [hoverLabel, setHoverLabel] = useState<string | null>(null);
+  const [hoverPos, setHoverPos] = useState({ x: 0, y: 0 });
   const [desktopHint, setDesktopHint] = useState(true);
   const propsRef = useRef({
     pressIndex,
@@ -270,9 +276,16 @@ export function BenchViewport({
           x: ((event.clientX - rect.left) / rect.width) * 2 - 1,
           y: -(((event.clientY - rect.top) / rect.height) * 2 - 1),
         };
+        const canvas = canvasRef.current;
+        const pick = canvas && sceneRef.current ? sceneRef.current.pick(event.clientX, event.clientY, canvas) : null;
+        const label =
+          pick === "brass" ? "Scrounge Brass" : pick === "shoot" ? "Shoot Loaded Ammo" : pick === "stroke" ? "+1 Stroke" : null;
+        setHoverLabel(label);
+        setHoverPos({ x: event.clientX - rect.left, y: event.clientY - rect.top });
       }}
       onPointerLeave={() => {
         pointerRef.current = { x: 0, y: 0 };
+        setHoverLabel(null);
       }}
     >
       {webglFailed ? (
@@ -292,9 +305,12 @@ export function BenchViewport({
           className="viewport-canvas"
           role="img"
           aria-label="First-person 3D reloading bench"
-          onPointerDown={() => {
+          onPointerDown={(event) => {
             unlockAudio();
-            onPull();
+            const pick = sceneRef.current?.pick(event.clientX, event.clientY, event.currentTarget) ?? null;
+            if (pick === "brass") onScrounge();
+            else if (pick === "shoot") onShoot();
+            else onPull();
           }}
         />
       )}
@@ -356,6 +372,12 @@ export function BenchViewport({
           {muted ? "Unmute" : "Sound"}
         </button>
       </div>
+
+      {hoverLabel ? (
+        <div className="bench-hover" style={{ left: hoverPos.x + 12, top: hoverPos.y + 12 }}>
+          {hoverLabel}
+        </div>
+      ) : null}
 
       {showFlash && rangeFlash ? (
         <>

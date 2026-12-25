@@ -83,6 +83,8 @@ function openContainer(
 
 export interface WorkshopRig {
   root: Group;
+  brassTray: Group;
+  catchBin: Group;
   refreshContents: (
     caliberId: string,
     supplies: number,
@@ -91,6 +93,7 @@ export interface WorkshopRig {
     ownedCalibers: string[],
     accessories: SceneAccessories,
   ) => void;
+  update: (now: number, reducedMotion: boolean) => void;
 }
 
 export function createWorkshop(materials: BenchMaterials, cache: Cache): WorkshopRig {
@@ -159,6 +162,7 @@ export function createWorkshop(materials: BenchMaterials, cache: Cache): Worksho
   root.add(scale);
 
   const brassTray = new Group();
+  brassTray.userData.pick = "brass";
   brassTray.position.set(-0.72, 0.0, 0.34);
   root.add(brassTray);
   brassTray.add(box(0.42, 0.03, 0.26, materials.wood, 0, 0.015, 0));
@@ -176,6 +180,7 @@ export function createWorkshop(materials: BenchMaterials, cache: Cache): Worksho
   primerTray.add(box(0.18, 0.024, 0.14, materials.darkSteel, 0, 0.012, 0));
 
   const catchBin = new Group();
+  catchBin.userData.pick = "shoot";
   catchBin.position.set(0.72, 0.0, 0.34);
   root.add(catchBin);
 
@@ -185,6 +190,8 @@ export function createWorkshop(materials: BenchMaterials, cache: Cache): Worksho
 
   const shop = new Group();
   root.add(shop);
+  let tumblerRig: Group | null = null;
+  const brassBits: Mesh[] = [];
   const contents = new Group();
   root.add(contents);
 
@@ -209,6 +216,8 @@ export function createWorkshop(materials: BenchMaterials, cache: Cache): Worksho
     while (catchBin.children.length > 0) catchBin.remove(catchBin.children[0]);
     while (powderStand.children.length > 0) powderStand.remove(powderStand.children[0]);
     while (shop.children.length > 0) shop.remove(shop.children[0]);
+    tumblerRig = null;
+    brassBits.length = 0;
 
     const look = getCartridgeLook(caliberId);
     const metrics = cartridgeMetrics(look);
@@ -229,15 +238,30 @@ export function createWorkshop(materials: BenchMaterials, cache: Cache): Worksho
 
     if (accessories.tumbler) {
       const tumbler = new Group();
-      tumbler.position.set(-0.55, 0, -0.28);
-      tumbler.add(cyl(0.07, 0.07, 0.12, materials.olive, 0, 0.08, 0, 18));
-      tumbler.add(box(0.16, 0.03, 0.12, materials.darkSteel, 0, 0.02, 0));
+      tumbler.position.set(-0.92, 0, -0.22);
+      tumbler.add(box(0.18, 0.035, 0.14, materials.darkSteel, 0, 0.02, 0));
+      const bowl = cyl(0.075, 0.07, 0.11, materials.olive, 0, 0.09, 0, 20);
+      tumbler.add(bowl);
+      tumbler.add(cyl(0.078, 0.078, 0.012, materials.steel, 0, 0.15, 0, 20));
+      for (let i = 0; i < 7; i += 1) {
+        const bit = createCaseMesh(look, materials, cache);
+        bit.scale.setScalar(0.55);
+        bit.position.set(-0.03 + (i % 3) * 0.028, 0.12, -0.02 + Math.floor(i / 3) * 0.024);
+        bit.rotation.z = 0.4;
+        tumbler.add(bit);
+        brassBits.push(bit);
+      }
       shop.add(tumbler);
+      tumblerRig = tumbler;
     }
     if (accessories.bulkRack) {
-      shop.add(box(0.22, 0.16, 0.12, materials.timber, 1.05, 0.1, -0.28));
-      shop.add(box(0.18, 0.08, 0.1, materials.jugBlack, 1.05, 0.22, -0.28));
-      shop.add(label("BULK", "#1c1c1c", 0.1, 0.03, 1.05, 0.22, -0.228));
+      shop.add(box(0.28, 0.18, 0.14, materials.timber, 1.02, 0.1, -0.26));
+      shop.add(cyl(0.04, 0.044, 0.13, materials.jugBlack, 0.92, 1.18, -0.5, 14));
+      shop.add(cyl(0.04, 0.044, 0.13, materials.jugRed, 1.08, 1.18, -0.5, 14));
+      shop.add(label("BULK", "#1c1c1c", 0.08, 0.028, 1.0, 1.18, -0.452));
+      shop.add(box(0.1, 0.07, 0.08, materials.jugGreen, 0.94, 0.24, -0.26));
+      shop.add(box(0.1, 0.07, 0.08, materials.paper, 1.08, 0.24, -0.26));
+      shop.add(label("POWDER", "#1c1c1c", 0.09, 0.024, 0.94, 0.24, -0.216));
     }
 
     const brassN = pileCount(supplies, 16);
@@ -322,5 +346,15 @@ export function createWorkshop(materials: BenchMaterials, cache: Cache): Worksho
     }
   };
 
-  return { root, refreshContents };
+  const update = (now: number, reducedMotion: boolean) => {
+    if (!tumblerRig) return;
+    const shake = reducedMotion ? 0 : Math.sin(now * 0.04) * 0.004;
+    tumblerRig.position.y = shake;
+    tumblerRig.rotation.z = reducedMotion ? 0 : Math.sin(now * 0.05) * 0.03;
+    brassBits.forEach((bit, index) => {
+      bit.position.y = 0.12 + (reducedMotion ? 0 : Math.sin(now * 0.06 + index) * 0.006);
+    });
+  };
+
+  return { root, brassTray, catchBin, refreshContents, update };
 }
