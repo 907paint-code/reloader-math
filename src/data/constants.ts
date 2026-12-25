@@ -1,0 +1,9 @@
+export const STARTING_CASH = 150;
+export const STARTER_SUPPLIES = 50;
+export const SCROUNGE_BRASS_QTY = 10;
+export const LOG_LIMIT = 40;
+export const STORAGE_KEY = "reloader-math:v1";
+export const THEME_STORAGE_KEY = "reloader-math:theme";
+export const SAVE_VERSION = 1;
+export const WELCOME_BACK_MIN_MS = 3000;
+export const LIVE_TICK_MS = 50;

@@ -1,0 +1,407 @@
+import { useMemo, useState, type FormEvent } from "react";
+import { CALIBERS, getCaliber, netPerRound } from "./data/calibers";
+import { PRESSES, getPress, nextPress } from "./data/presses";
+import { PressSvg } from "./components/PressSvg";
+import { ResetDialog } from "./components/ResetDialog";
+import { WelcomeBanner } from "./components/WelcomeBanner";
+import { fmtInt, fmtMoney } from "./game/format";
+import { pendingSavings, totalLoadedRounds } from "./game/engine";
+import { useGame } from "./hooks/useGame";
+import { useTheme } from "./hooks/useTheme";
+
+export default function App() {
+  const game = useGame();
+  const theme = useTheme();
+  const [command, setCommand] = useState("");
+
+  const press = getPress(game.state.pressIndex);
+  const upcoming = nextPress(game.state.pressIndex);
+  const caliber = getCaliber(game.state.activeCaliberId);
+  const supplies = game.state.supplies[caliber.id] ?? 0;
+  const loaded = game.state.loaded[caliber.id] ?? 0;
+  const loadedAll = totalLoadedRounds(game.state);
+  const pendingAll = pendingSavings(game.state);
+  const progressPct = upcoming
+    ? Math.min(100, Math.round((game.state.cash / upcoming.cost) * 100))
+    : 100;
+
+  const ownedCalibers = useMemo(
+    () => CALIBERS.filter((entry) => game.state.ownedCalibers.includes(entry.id)),
+    [game.state.ownedCalibers],
+  );
+
+  const onCommandSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    game.submitCommand(command);
+    setCommand("");
+  };
+
+  return (
+    <div className="page">
+      <div className="shell">
+        <header className="topbar">
+          <div>
+            <p className="eyebrow">Reloading bench</p>
+            <h1>Reloader Math</h1>
+            <p className="lede">
+              Buy components, pull the handle, and shoot your ammo at the range to collect
+              your savings.
+            </p>
+          </div>
+          <div className="topbar-actions">
+            <button type="button" className="btn" onClick={theme.cycleTheme}>
+              {theme.resolved === "dark" ? "Light" : "Dark"} mode
+            </button>
+            <nav className="tabs" aria-label="Bench sections">
+              {(["bench", "calibers", "presses"] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  className={game.tab === tab ? "btn btn-primary" : "btn"}
+                  onClick={() => game.setTab(tab)}
+                >
+                  {tab === "bench" ? "Bench" : tab === "calibers" ? "Calibers" : "Presses"}
+                </button>
+              ))}
+            </nav>
+          </div>
+        </header>
+
+        {game.welcomeMessage ? (
+          <WelcomeBanner message={game.welcomeMessage} onDismiss={game.dismissWelcome} />
+        ) : null}
+
+        <section className="stats">
+          <article className="card stat">
+            <p className="stat-label">Bench Cash</p>
+            <p className="stat-value">{fmtMoney(game.state.cash)}</p>
+            <p className="stat-note">Net saved: {fmtMoney(game.state.totalNetSaved)}</p>
+          </article>
+          <article className="card stat">
+            <p className="stat-label">Active Press</p>
+            <p className="stat-value compact">{press.shortName}</p>
+            <p className="stat-note">
+              {press.roundsPerSecond} rds/sec {game.state.isLoading ? "· running" : "· idle"}
+            </p>
+          </article>
+          <article className="card stat">
+            <p className="stat-label">Active Caliber</p>
+            <p className="stat-value compact">{caliber.name}</p>
+            <p className="stat-note good">Saves {fmtMoney(netPerRound(caliber))}/rd net</p>
+          </article>
+          <article className="card stat">
+            <p className="stat-label">Ammo Cans</p>
+            <p className="stat-value">{fmtInt(loadedAll)} rds</p>
+            <p className="stat-note">Shoot for {fmtMoney(pendingAll)}</p>
+          </article>
+        </section>
+
+        <section className="card upgrade">
+          <div className="upgrade-row">
+            <div>
+              <h2>{upcoming ? `Next Upgrade: ${upcoming.name}` : "Bench Maxed: Dillon 1050 + Auto-Drive"}</h2>
+              <p className="muted">
+                {upcoming
+                  ? `${upcoming.stations} · ${upcoming.roundsPerSecond} rds/sec`
+                  : `Total loaded: ${fmtInt(game.state.totalLoaded)} rds · Total shot: ${fmtInt(game.state.totalShot)} rds`}
+              </p>
+            </div>
+            {upcoming ? (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={game.upgradePress}
+                disabled={game.state.cash + 0.0001 < upcoming.cost}
+              >
+                Buy {upcoming.shortName} ({fmtMoney(upcoming.cost)})
+              </button>
+            ) : null}
+          </div>
+          <div className="meter" aria-hidden="true">
+            <span style={{ width: `${progressPct}%` }} />
+          </div>
+        </section>
+
+        {game.tab === "bench" ? (
+          <section className="bench-grid">
+            <article className="card">
+              <div className="card-head">
+                <h2>1. Load on {press.shortName}</h2>
+                <span className="muted">{caliber.shortName}</span>
+              </div>
+              <div className="press-panel">
+                <PressSvg
+                  pressIndex={game.state.pressIndex}
+                  intervalMs={press.intervalMs}
+                  running={game.state.isLoading && supplies > 0}
+                  pulse={game.strokePulse}
+                />
+                <div>
+                  <h3>{caliber.name}</h3>
+                  <p className="muted">{caliber.recipe}</p>
+                  <p className="counts">
+                    <span>
+                      Supplies: <strong>{fmtInt(supplies)}</strong>
+                    </span>
+                    <span>
+                      Loaded: <strong>{fmtInt(loaded)}</strong>
+                    </span>
+                  </p>
+                </div>
+              </div>
+              <div className="btn-row">
+                <button type="button" className="btn btn-primary grow" onClick={game.toggleLoading}>
+                  {game.state.isLoading
+                    ? supplies > 0
+                      ? `Stop Loading (${press.roundsPerSecond} rds/sec)`
+                      : "Waiting for Supplies — Stop"
+                    : `Start Loading (${press.roundsPerSecond} rds/sec)`}
+                </button>
+                <button type="button" className="btn" onClick={game.pull} disabled={supplies <= 0}>
+                  +1 Stroke
+                </button>
+              </div>
+              <div className="subsection">
+                <div className="card-head">
+                  <h3>Buy {caliber.shortName} Supplies</h3>
+                  <span className="muted">{fmtMoney(caliber.reloadCost)}/rd</span>
+                </div>
+                <div className="btn-row">
+                  {[50, 100, 500].map((qty) => {
+                    const cost = qty * caliber.reloadCost;
+                    return (
+                      <button
+                        key={qty}
+                        type="button"
+                        className="btn"
+                        onClick={() => game.buy(qty)}
+                        disabled={game.state.cash + 0.0001 < cost}
+                      >
+                        +{qty} ({fmtMoney(cost)})
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={game.buyMax}
+                    disabled={game.state.cash < caliber.reloadCost}
+                  >
+                    Buy Max
+                  </button>
+                  <button type="button" className="btn" onClick={game.brass}>
+                    Scrounge Brass (+10)
+                  </button>
+                </div>
+              </div>
+            </article>
+
+            <article className="card">
+              <div className="card-head">
+                <h2>2. Shoot at the Range</h2>
+                <span className="good">Collect {fmtMoney(caliber.factoryPrice)}/rd</span>
+              </div>
+              <div className="range-panel">
+                <p>
+                  Factory {caliber.shortName} costs <strong>{fmtMoney(caliber.factoryPrice)}/rd</strong> vs
+                  your <strong>{fmtMoney(caliber.reloadCost)}/rd</strong> reloads. Shoot your loaded ammo
+                  to turn it into savings.
+                </p>
+                <div className="counts">
+                  <span>
+                    Ready in {caliber.shortName} can: <strong>{fmtInt(loaded)} rds</strong>
+                  </span>
+                  <strong className="good">{fmtMoney(loaded * caliber.factoryPrice)}</strong>
+                </div>
+              </div>
+              <div className="btn-row">
+                <button type="button" className="btn" onClick={() => game.shoot(50)} disabled={loaded <= 0}>
+                  Shoot 50
+                </button>
+                <button type="button" className="btn" onClick={() => game.shoot(250)} disabled={loaded <= 0}>
+                  Shoot 250
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary grow"
+                  onClick={() => game.shoot()}
+                  disabled={loaded <= 0}
+                >
+                  Shoot All {caliber.shortName} ({fmtMoney(loaded * caliber.factoryPrice)})
+                </button>
+              </div>
+              {loadedAll > loaded ? (
+                <button type="button" className="btn full" onClick={game.shootRangeDay}>
+                  Full Range Day — Shoot All {fmtInt(loadedAll)} rds ({fmtMoney(pendingAll)})
+                </button>
+              ) : null}
+              <div className="subsection">
+                <h3>Quick Caliber Swap</h3>
+                <div className="btn-row">
+                  {ownedCalibers.map((entry) => (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      className={entry.id === caliber.id ? "btn btn-primary" : "btn"}
+                      onClick={() => game.chooseCaliber(entry.id)}
+                    >
+                      {entry.shortName}
+                    </button>
+                  ))}
+                  {ownedCalibers.length < CALIBERS.length ? (
+                    <button type="button" className="btn" onClick={() => game.setTab("calibers")}>
+                      + Unlock More
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </article>
+          </section>
+        ) : null}
+
+        {game.tab === "calibers" ? (
+          <section className="card">
+            <h2>Calibers & Die Sets</h2>
+            <p className="muted">
+              Higher-priced factory calibers save you more per round when you shoot them.
+            </p>
+            <div className="stack">
+              {CALIBERS.map((entry) => {
+                const owned = game.state.ownedCalibers.includes(entry.id);
+                const active = entry.id === caliber.id;
+                const pressLocked = game.state.pressIndex < entry.minPressIndex;
+                const canBuy = !owned && !pressLocked && game.state.cash + 0.0001 >= entry.dieCost;
+                return (
+                  <div key={entry.id} className={`list-row${active ? " is-active" : ""}`}>
+                    <div>
+                      <h3>{entry.name}</h3>
+                      <p className="muted">{entry.recipe}</p>
+                      <p className="fine">
+                        Factory {fmtMoney(entry.factoryPrice)}/rd · Reload {fmtMoney(entry.reloadCost)}/rd ·{" "}
+                        <span className="good">Net +{fmtMoney(netPerRound(entry))}/rd</span>
+                        {owned
+                          ? ` · Supplies: ${fmtInt(game.state.supplies[entry.id] ?? 0)} · Loaded: ${fmtInt(game.state.loaded[entry.id] ?? 0)}`
+                          : ""}
+                      </p>
+                    </div>
+                    {owned ? (
+                      <button
+                        type="button"
+                        className={active ? "btn btn-primary" : "btn"}
+                        onClick={() => {
+                          game.chooseCaliber(entry.id);
+                          game.setTab("bench");
+                        }}
+                      >
+                        {active ? "Active" : "Switch To"}
+                      </button>
+                    ) : pressLocked ? (
+                      <button type="button" className="btn" disabled>
+                        Needs {PRESSES[entry.minPressIndex].shortName}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={!canBuy}
+                        onClick={() => game.chooseCaliber(entry.id)}
+                      >
+                        Buy Dies ({fmtMoney(entry.dieCost)})
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        ) : null}
+
+        {game.tab === "presses" ? (
+          <section className="card">
+            <h2>Press Progression</h2>
+            <p className="muted">Work your way from a single stage up to a motorized Dillon 1050.</p>
+            <div className="stack">
+              {PRESSES.map((entry, index) => {
+                const owned = index <= game.state.pressIndex;
+                const isNext = index === game.state.pressIndex + 1;
+                const canBuy = isNext && game.state.cash + 0.0001 >= entry.cost;
+                return (
+                  <div
+                    key={entry.id}
+                    className={`list-row${index === game.state.pressIndex ? " is-active" : ""}`}
+                  >
+                    <div>
+                      <h3>{entry.name}</h3>
+                      <p className="muted">
+                        {entry.stations} · {entry.roundsPerSecond} rds/sec
+                      </p>
+                      <p className="fine">{entry.note}</p>
+                    </div>
+                    {owned ? (
+                      <span className={index === game.state.pressIndex ? "good" : "muted"}>
+                        {index === game.state.pressIndex ? "On Bench" : "Owned"}
+                      </span>
+                    ) : isNext ? (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={!canBuy}
+                        onClick={game.upgradePress}
+                      >
+                        Buy ({fmtMoney(entry.cost)})
+                      </button>
+                    ) : (
+                      <button type="button" className="btn" disabled>
+                        {fmtMoney(entry.cost)}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        ) : null}
+
+        <section className="card">
+          <div className="card-head">
+            <h2>Command Line & Bench Log</h2>
+            <button type="button" className="btn" onClick={() => game.setResetOpen(true)}>
+              Reset Bench
+            </button>
+          </div>
+          <form className="command-row" onSubmit={onCommandSubmit}>
+            <input
+              value={command}
+              onChange={(event) => setCommand(event.target.value)}
+              placeholder="buy 100, load, shoot, help"
+              aria-label="Bench command"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <button type="submit" className="btn btn-primary">
+              Run
+            </button>
+          </form>
+          <ol className="log">
+            {game.state.logs.map((entry) => (
+              <li key={entry.id} className={`tone-${entry.tone}`}>
+                &gt; {entry.text}
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <p className="footer-note">
+          Game numbers only — not load data. Progress auto-saves in this browser, including
+          offline press time.
+        </p>
+      </div>
+
+      <ResetDialog
+        open={game.resetOpen}
+        onCancel={() => game.setResetOpen(false)}
+        onConfirm={game.confirmReset}
+      />
+    </div>
+  );
+}
