@@ -66,18 +66,51 @@ describe("building progression", () => {
     expect(after.roundsLoaded).toBe(72);
   });
 
-  it("pays the gov contract without shooting", () => {
+  it("settles Army Contract months by paying and shooting loaded ammo", () => {
     let state = rich(2_000_000);
     state = unlockBuilding(state, "reloadingRoom", 0).state;
     state = unlockBuilding(state, "property1", 0).state;
     state = unlockBuilding(state, "armsFactory", 0).state;
-    const beforeShot = state.totalShot;
     state = unlockBuilding(state, "govContract", 0).state;
+    state = {
+      ...state,
+      loaded: { ...state.loaded, "9mm": 10 },
+      benches: state.benches.map((bench) =>
+        bench.id === state.activeBenchId ? { ...bench, loaded: { ...bench.loaded, "9mm": 10 } } : bench,
+      ),
+      contractLastPayoutAt: 0,
+    };
     const cashAfterUnlock = state.cash;
-    const later = catchUpEmpire({ ...state, contractLastPayoutAt: 0 }, 10_000);
-    expect(later.contractCash).toBe(1500);
-    expect(later.state.cash).toBe(cashAfterUnlock + 1500);
-    expect(later.state.totalShot).toBe(beforeShot);
+    const later = catchUpEmpire(state, 120_000);
+    expect(later.contractTick?.months).toBe(2);
+    expect(later.contractTick?.stipend).toBe(18000);
+    expect(later.contractTick?.roundsShot).toBe(10);
+    expect(later.state.loaded["9mm"]).toBe(0);
+    expect(later.state.totalShot).toBe(10);
+    expect(later.state.cash).toBeCloseTo(cashAfterUnlock + 18000 + 10 * 0.28);
+  });
+
+  it("migrates an existing gov contract save onto the Army Contract month clock", () => {
+    const restored = sanitizeState(
+      {
+        ...createInitialState(0),
+        buildings: {
+          reloadingRoom: true,
+          property1: true,
+          armsFactory: true,
+          govContract: true,
+          property2: false,
+          refinery: false,
+          nukeFacility: false,
+        },
+        contractLastPayoutAt: 5_000,
+        cash: 444,
+      },
+      5_000,
+    );
+    expect(restored?.buildings.govContract).toBe(true);
+    expect(restored?.cash).toBe(444);
+    expect(restored?.contractLastPayoutAt).toBe(5_000);
   });
 
   it("unlocks abstract factory tiers and ships crates for cash", () => {

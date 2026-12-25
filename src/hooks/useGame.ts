@@ -44,6 +44,11 @@ export function useGame() {
   const [strokePulse, setStrokePulse] = useState(false);
   const [rangeFlash, setRangeFlash] = useState<RangeFlash | null>(null);
   const [milestoneToast, setMilestoneToast] = useState<Milestone | null>(null);
+  const [contractNotice, setContractNotice] = useState<string | null>(() => {
+    const latest = boot.state.logs[0]?.text ?? "";
+    return latest.includes("Army Contract month closed") ? latest : null;
+  });
+  const contractNoticeTimer = useRef<number | null>(null);
   const milestoneTimer = useRef<number | null>(null);
   const pulseTimer = useRef<number | null>(null);
   const flashTimer = useRef<number | null>(null);
@@ -103,6 +108,15 @@ export function useGame() {
         next.factoryLines.some((line, index) => line.produced !== current.factoryLines[index]?.produced);
       if (changed) {
         if (next.totalLoaded > beforeLoaded) pulseStroke();
+        if (next.contractLastPayoutAt !== current.contractLastPayoutAt) {
+          const paid = Number((next.cash - current.cash).toFixed(2));
+          const shot = next.totalShot - current.totalShot;
+          setContractNotice(
+            `Army Contract month closed — paid $${Math.max(0, paid).toFixed(2)} and shot ${shot} rds.`,
+          );
+          if (contractNoticeTimer.current !== null) window.clearTimeout(contractNoticeTimer.current);
+          contractNoticeTimer.current = window.setTimeout(() => setContractNotice(null), 4200);
+        }
         commit(next);
       }
     };
@@ -127,6 +141,7 @@ export function useGame() {
       if (pulseTimer.current !== null) window.clearTimeout(pulseTimer.current);
       if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
       if (milestoneTimer.current !== null) window.clearTimeout(milestoneTimer.current);
+      if (contractNoticeTimer.current !== null) window.clearTimeout(contractNoticeTimer.current);
     };
   }, [commit, pulseStroke]);
 
@@ -258,6 +273,7 @@ export function useGame() {
     strokePulse,
     rangeFlash,
     milestoneToast,
+    contractNotice,
     buy,
     buyMax,
     brass,

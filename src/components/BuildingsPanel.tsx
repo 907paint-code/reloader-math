@@ -151,11 +151,11 @@ export function BuildingsPanel({
 
       {state.buildings.govContract ? (
         <div className="subsection contract-panel">
-          <h3>Gov Contract</h3>
+          <h3>Army Contract</h3>
           <p className="muted">
-            Bulk order pays {fmtMoney(CONTRACT_PAYOUT)} every 5 seconds. No shooting required.
+            Pays / Shoots Monthly. Each in-game month pays {fmtMoney(CONTRACT_PAYOUT)} and the army shoots loaded ammo. No manual range trip.
           </p>
-          <strong className="good">Contract active</strong>
+          <strong className="good">Pays / Shoots Monthly</strong>
         </div>
       ) : null}
 

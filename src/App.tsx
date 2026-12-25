@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { CALIBERS, getCaliber, netPerRound } from "./data/calibers";
 import { PRESSES, getPress, nextPress } from "./data/presses";
+import { ArmyContractMeter } from "./components/ArmyContractMeter";
 import { BenchViewport } from "./components/BenchViewport";
 import { BuildingsPanel } from "./components/BuildingsPanel";
+import { CoreLoopBar } from "./components/CoreLoopBar";
 import { ReloadingRoom } from "./components/ReloadingRoom";
 import { ResetDialog } from "./components/ResetDialog";
 import { WelcomeBanner } from "./components/WelcomeBanner";
@@ -146,6 +148,29 @@ export default function App() {
           onToggleBench={game.toggleBench}
           onAddBench={game.addBench}
         />
+
+        <CoreLoopBar
+          caliberName={caliber.shortName}
+          unitCost={unitCost}
+          cash={game.state.cash}
+          supplies={supplies}
+          loaded={loaded}
+          payout={loaded * payoutEach}
+          running={game.state.isLoading}
+          rateLabel={`${press.roundsPerSecond} rds/sec`}
+          onBuy={game.buy}
+          onBuyMax={game.buyMax}
+          onToggleLoading={game.toggleLoading}
+          onShoot={() => game.shoot()}
+        />
+
+        <ArmyContractMeter state={game.state} />
+
+        {game.contractNotice ? (
+          <div className="banner" role="status">
+            <p>{game.contractNotice}</p>
+          </div>
+        ) : null}
 
         <section className="hud-strip">
           <div>

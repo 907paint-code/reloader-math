@@ -117,7 +117,6 @@ export function catchUpLoading(
   const empire = catchUpEmpire({ ...pulled, benches }, now);
   const next = pushActiveBenchToLegacy({
     ...empire.state,
-    benches,
     totalLoaded: pulled.totalLoaded + roundsLoaded,
   });
   return {

@@ -51,10 +51,10 @@ export const BUILDINGS: BuildingDef[] = [
   },
   {
     id: "govContract",
-    name: "Gov Contract",
+    name: "Army Contract",
     cost: 250000,
     requires: "armsFactory",
-    note: "A bulk order that pays on a timer. No range trip required.",
+    note: "Pays / Shoots Monthly. The army settles loaded ammo and pays the contract with no manual range trip.",
   },
   {
     id: "property2",
@@ -139,8 +139,9 @@ export const FACTORY_TIERS: FactoryTier[] = [
   },
 ];
 
-export const CONTRACT_INTERVAL_MS = 5000;
-export const CONTRACT_PAYOUT = 750;
+export const CONTRACT_INTERVAL_MS = 60_000;
+export const CONTRACT_PAYOUT = 9000;
+export const CONTRACT_MONTH_LABEL = "1 in-game month";
 export const REFINERY_INTERVAL_MS = 4000;
 export const REFINERY_ROD_VALUE = 1800;
 export const NUKE_INTERVAL_MS = 8000;

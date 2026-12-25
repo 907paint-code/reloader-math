@@ -13,7 +13,7 @@ import {
   getFactoryTier,
   type BuildingId,
 } from "../data/buildings";
-import { emptyCaliberMap } from "../data/calibers";
+import { CALIBERS, emptyCaliberMap, netPerRound } from "../data/calibers";
 import { fmtMoney, roundMoney } from "./format";
 import {
   createBenchSlot,
@@ -24,6 +24,65 @@ import {
 } from "./empire";
 import { appendLog } from "./state";
 import type { ActionResult, GameState } from "./types";
+
+export interface ContractTick {
+  months: number;
+  stipend: number;
+  ammoPayout: number;
+  roundsShot: number;
+}
+
+export function contractProgress(state: GameState, now = Date.now()): {
+  elapsedMs: number;
+  remainingMs: number;
+  ratio: number;
+} {
+  const elapsedMs = Math.max(0, now - (state.contractLastPayoutAt ?? now));
+  const clamped = Math.min(CONTRACT_INTERVAL_MS, elapsedMs);
+  return {
+    elapsedMs: clamped,
+    remainingMs: Math.max(0, CONTRACT_INTERVAL_MS - clamped),
+    ratio: clamped / CONTRACT_INTERVAL_MS,
+  };
+}
+
+function shootLoadedForContract(state: GameState): {
+  state: GameState;
+  roundsShot: number;
+  ammoPayout: number;
+} {
+  const multiplier = state.accessories.steelRack ? 1.1 : 1;
+  let roundsShot = 0;
+  let ammoPayout = 0;
+  let netGain = 0;
+  const benches = state.benches.map((bench) => {
+    const loaded = { ...bench.loaded };
+    for (const caliber of CALIBERS) {
+      const qty = loaded[caliber.id] ?? 0;
+      if (qty <= 0) continue;
+      roundsShot += qty;
+      ammoPayout += qty * caliber.factoryPrice * multiplier;
+      netGain += qty * netPerRound(caliber) * multiplier;
+      loaded[caliber.id] = 0;
+    }
+    return { ...bench, loaded };
+  });
+  if (roundsShot <= 0) {
+    return { state, roundsShot: 0, ammoPayout: 0 };
+  }
+  const clearedLoaded = emptyCaliberMap(0);
+  return {
+    state: {
+      ...state,
+      benches,
+      loaded: clearedLoaded,
+      totalShot: state.totalShot + roundsShot,
+      totalNetSaved: roundMoney(state.totalNetSaved + netGain),
+    },
+    roundsShot,
+    ammoPayout: roundMoney(ammoPayout),
+  };
+}
 
 function withCash(state: GameState, cash: number): GameState {
   return { ...state, cash: Math.max(0, roundMoney(cash)) };
@@ -310,10 +369,11 @@ export function setNukeRunning(state: GameState, running: boolean, now = Date.no
 export function catchUpEmpire(
   state: GameState,
   now = Date.now(),
-): { state: GameState; factoryCash: number; contractCash: number } {
+): { state: GameState; factoryCash: number; contractCash: number; contractTick: ContractTick | null } {
   let next = ensureEmpire(state, now);
   let factoryCash = 0;
   let contractCash = 0;
+  let contractTick: ContractTick | null = null;
 
   if (next.buildings.armsFactory) {
     next = {
@@ -340,12 +400,27 @@ export function catchUpEmpire(
   if (next.buildings.govContract) {
     const elapsed = Math.max(0, now - next.contractLastPayoutAt);
     if (elapsed >= CONTRACT_INTERVAL_MS) {
-      const ticks = Math.floor(elapsed / CONTRACT_INTERVAL_MS);
-      contractCash = roundMoney(ticks * CONTRACT_PAYOUT);
+      const months = Math.floor(elapsed / CONTRACT_INTERVAL_MS);
+      const stipend = roundMoney(months * CONTRACT_PAYOUT);
+      const shot = shootLoadedForContract(next);
+      next = shot.state;
+      contractCash = roundMoney(stipend + shot.ammoPayout);
+      contractTick = {
+        months,
+        stipend,
+        ammoPayout: shot.ammoPayout,
+        roundsShot: shot.roundsShot,
+      };
       next = {
         ...next,
-        contractLastPayoutAt: next.contractLastPayoutAt + ticks * CONTRACT_INTERVAL_MS,
+        contractLastPayoutAt: next.contractLastPayoutAt + months * CONTRACT_INTERVAL_MS,
       };
+      next = appendLog(
+        next,
+        `Army Contract month closed — paid ${fmtMoney(stipend)} stipend and shot ${shot.roundsShot} rds for ${fmtMoney(shot.ammoPayout)}.`,
+        "success",
+        now,
+      );
     }
   }
 
@@ -390,7 +465,7 @@ export function catchUpEmpire(
     next = withCash(next, next.cash + factoryCash + contractCash);
   }
 
-  return { state: next, factoryCash, contractCash };
+  return { state: next, factoryCash, contractCash, contractTick };
 }
 
 export function listBuildings() {
@@ -413,6 +488,8 @@ export function resolveBuildingQuery(query: string): BuildingId | null {
     contract: "govContract",
     gov: "govContract",
     govcontract: "govContract",
+    army: "govContract",
+    armycontract: "govContract",
     property2: "property2",
     site2: "property2",
     refinery: "refinery",
