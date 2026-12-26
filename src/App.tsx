@@ -414,6 +414,10 @@ export default function App() {
               game.setTab("bench");
             }}
             onToggleBench={game.toggleBench}
+            onBuyBenchSupplies={(benchId) => game.buyBenchSupplies(benchId, 1000)}
+            onSwapBenchCaliber={game.swapBenchCaliber}
+            onShootBench={game.shootBench}
+            onShootAll={game.shootRangeDay}
             onUnlockTier={game.unlockTier}
             onToggleFactory={game.toggleFactory}
             onToggleRefinery={game.toggleRefinery}

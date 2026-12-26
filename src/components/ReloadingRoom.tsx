@@ -21,7 +21,7 @@ export function ReloadingRoom({ state, onSelectBench, onToggleBench, onAddBench 
           {state.benches.length}/{MAX_BENCHES} benches
         </span>
       </div>
-      <p className="muted">Click a bench to focus the 3D view on that press. Each bench keeps its own supplies and loaded ammo.</p>
+      <p className="muted">Click a bench to focus the 3D view on that press. Supplies are shared by caliber; loaded ammo stays on each bench.</p>
       <div className="bench-slots">
         {state.benches.map((bench) => {
           const press = getPress(bench.pressIndex);
@@ -34,7 +34,7 @@ export function ReloadingRoom({ state, onSelectBench, onToggleBench, onAddBench 
                   {press.shortName} · {caliber.shortName}
                 </span>
                 <span>
-                  Supplies {fmtInt(bench.supplies[bench.activeCaliberId] ?? 0)} · Loaded{" "}
+                  Supplies {fmtInt(state.supplies[bench.activeCaliberId] ?? 0)} · Loaded{" "}
                   {fmtInt(bench.loaded[bench.activeCaliberId] ?? 0)}
                 </span>
               </button>

@@ -12,7 +12,9 @@ import {
   scroungeBrass,
   selectOrBuyCaliber,
   setLoading,
+  setBenchCaliber,
   shootAllCalibers,
+  shootBenchAmmo,
   shootRounds,
 } from "../game/engine";
 import {
@@ -146,6 +148,35 @@ export function useGame() {
   }, [commit, pulseStroke]);
 
   const buy = useCallback((qty: number) => apply((current) => buySupplies(current, qty).state), [apply]);
+  const buyBenchSupplies = useCallback(
+    (benchId: number, qty: number) =>
+      apply((current) => {
+        const bench = current.benches.find((entry) => entry.id === benchId);
+        return buySupplies(current, qty, Date.now(), bench?.activeCaliberId ?? current.activeCaliberId).state;
+      }),
+    [apply],
+  );
+  const swapBenchCaliber = useCallback(
+    (benchId: number) =>
+      apply((current) => {
+        const bench = current.benches.find((entry) => entry.id === benchId);
+        if (!bench) return current;
+        const owned = current.ownedCalibers;
+        const index = Math.max(0, owned.indexOf(bench.activeCaliberId));
+        const nextId = owned[(index + 1) % owned.length] ?? bench.activeCaliberId;
+        return setBenchCaliber(current, benchId, nextId).state;
+      }),
+    [apply],
+  );
+  const shootBench = useCallback(
+    (benchId: number) => {
+      const before = stateRef.current;
+      const result = shootBenchAmmo(before, benchId);
+      commit(result.state);
+      if (result.ok) showRangeFlash(before, result.state);
+    },
+    [commit, showRangeFlash],
+  );
   const buyMax = useCallback(() => apply((current) => buyMaxSupplies(current).state), [apply]);
   const brass = useCallback(() => apply((current) => scroungeBrass(current).state), [apply]);
   const pull = useCallback(() => {
@@ -275,6 +306,9 @@ export function useGame() {
     milestoneToast,
     contractNotice,
     buy,
+    buyBenchSupplies,
+    swapBenchCaliber,
+    shootBench,
     buyMax,
     brass,
     pull,

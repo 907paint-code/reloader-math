@@ -73,6 +73,7 @@ export interface GameState {
   nukeRunning: boolean;
   nukeLastTickAt: number;
   contractLastPayoutAt: number;
+  suppliesShared: boolean;
 }
 
 export interface OfflineReport {

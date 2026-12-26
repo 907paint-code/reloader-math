@@ -673,6 +673,14 @@ h1 {
   margin: 12px 0;
 }
 
+.bench-rows {
+  grid-template-columns: 1fr;
+}
+
+.bench-row .btn-row {
+  margin-top: 4px;
+}
+
 .bench-slot-focus {
   display: flex;
   flex-direction: column;

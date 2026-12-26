@@ -57,6 +57,7 @@ export function createInitialState(now = Date.now()): GameState {
     nukeRunning: false,
     nukeLastTickAt: now,
     contractLastPayoutAt: now,
+    suppliesShared: true,
   };
 }
 
@@ -145,17 +146,20 @@ export function sanitizeState(raw: unknown, now = Date.now()): GameState | null 
     2,
   );
 
-  const supplies = asCountMap(source.supplies, emptyCaliberMap(0));
+  const legacySupplies = asCountMap(source.supplies, emptyCaliberMap(0));
   const loaded = asCountMap(source.loaded, emptyCaliberMap(0));
   const lastTickAt = asFiniteNumber(source.lastTickAt, now);
   const benches = asBenches(source.benches, {
     pressIndex,
     activeCaliberId,
-    supplies,
+    supplies: legacySupplies,
     loaded,
     isLoading: Boolean(source.isLoading),
     lastTickAt,
   }, now);
+  const supplies = source.suppliesShared
+    ? legacySupplies
+    : mergeBenchSupplies(benches, legacySupplies, Array.isArray(source.benches) && source.benches.length > 0);
   const activeBenchId = benches.some((bench) => bench.id === source.activeBenchId)
     ? Number(source.activeBenchId)
     : benches[0].id;
@@ -188,7 +192,28 @@ export function sanitizeState(raw: unknown, now = Date.now()): GameState | null 
     nukeRunning: Boolean(source.nukeRunning),
     nukeLastTickAt: asFiniteNumber(source.nukeLastTickAt, now),
     contractLastPayoutAt: asFiniteNumber(source.contractLastPayoutAt, now),
+    suppliesShared: true,
   });
+}
+
+function mergeBenchSupplies(
+  benches: BenchSlot[],
+  legacy: Record<string, number>,
+  hadBenchSaves: boolean,
+): Record<string, number> {
+  if (!hadBenchSaves) return { ...legacy };
+  const summed = emptyCaliberMap(0);
+  for (const bench of benches) {
+    for (const caliber of CALIBERS) {
+      summed[caliber.id] = (summed[caliber.id] ?? 0) + (bench.supplies[caliber.id] ?? 0);
+    }
+  }
+  const merged = emptyCaliberMap(0);
+  for (const caliber of CALIBERS) {
+    const fromBenches = summed[caliber.id] ?? 0;
+    merged[caliber.id] = fromBenches > 0 ? fromBenches : (legacy[caliber.id] ?? 0);
+  }
+  return merged;
 }
 
 function asMilestones(value: unknown): MilestoneState {

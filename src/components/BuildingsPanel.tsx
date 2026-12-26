@@ -8,8 +8,10 @@ import {
   REFINERY_ROD_VALUE,
   type BuildingId,
 } from "../data/buildings";
+import { getCaliber } from "../data/calibers";
 import { getPress } from "../data/presses";
 import { buildingOwned, canUnlockBuilding } from "../game/buildings";
+import { rangePayoutMultiplier, supplyUnitCost, totalLoadedRounds } from "../game/engine";
 import { fmtInt, fmtMoney } from "../game/format";
 import type { GameState } from "../game/types";
 
@@ -19,6 +21,10 @@ interface BuildingsPanelProps {
   onAddBench: () => void;
   onSelectBench: (benchId: number) => void;
   onToggleBench: (benchId: number) => void;
+  onBuyBenchSupplies: (benchId: number) => void;
+  onSwapBenchCaliber: (benchId: number) => void;
+  onShootBench: (benchId: number) => void;
+  onShootAll: () => void;
   onUnlockTier: (tierId: string) => void;
   onToggleFactory: (tierId: string) => void;
   onToggleRefinery: () => void;
@@ -31,6 +37,10 @@ export function BuildingsPanel({
   onAddBench,
   onSelectBench,
   onToggleBench,
+  onBuyBenchSupplies,
+  onSwapBenchCaliber,
+  onShootBench,
+  onShootAll,
   onUnlockTier,
   onToggleFactory,
   onToggleRefinery,
@@ -76,26 +86,65 @@ export function BuildingsPanel({
               {state.benches.length}/{MAX_BENCHES} benches
             </span>
           </div>
-          <div className="bench-slots">
+          <div className="bench-slots bench-rows">
             {state.benches.map((bench) => {
               const press = getPress(bench.pressIndex);
+              const caliber = getCaliber(bench.activeCaliberId);
+              const unitCost = supplyUnitCost(state, caliber.reloadCost);
+              const bulkCost = unitCost * 1000;
+              const loaded = bench.loaded[bench.activeCaliberId] ?? 0;
+              const payout = loaded * caliber.factoryPrice * rangePayoutMultiplier(state);
               return (
-                <button
+                <div
                   key={bench.id}
-                  type="button"
-                  className={`bench-slot${bench.id === state.activeBenchId ? " is-active" : ""}`}
-                  onClick={() => onSelectBench(bench.id)}
+                  className={`bench-slot bench-row${bench.id === state.activeBenchId ? " is-active" : ""}`}
                 >
-                  <strong>Bench {bench.id + 1}</strong>
-                  <span>{press.shortName}</span>
-                  <span>
-                    {bench.activeCaliberId} · {fmtInt(bench.loaded[bench.activeCaliberId] ?? 0)} loaded
-                  </span>
-                  <span>{bench.isLoading ? "Running" : "Stopped"}</span>
-                </button>
+                  <button type="button" className="bench-slot-focus" onClick={() => onSelectBench(bench.id)}>
+                    <strong>Bench {bench.id + 1}</strong>
+                    <span>
+                      {press.shortName} · {caliber.shortName}
+                    </span>
+                    <span>
+                      Shared supplies {fmtInt(state.supplies[bench.activeCaliberId] ?? 0)} · Loaded {fmtInt(loaded)}
+                    </span>
+                    <span>{bench.isLoading ? "Running" : "Stopped"}</span>
+                  </button>
+                  <div className="btn-row">
+                    <button type="button" className="btn" onClick={() => onToggleBench(bench.id)}>
+                      {bench.isLoading ? "Stop" : "Start"}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => onBuyBenchSupplies(bench.id)}
+                      disabled={state.cash + 0.0001 < bulkCost}
+                    >
+                      Supplies x1000 ({fmtMoney(bulkCost)})
+                    </button>
+                    <button type="button" className="btn" onClick={() => onSwapBenchCaliber(bench.id)}>
+                      Swap Calibers
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => onShootBench(bench.id)}
+                      disabled={loaded <= 0}
+                    >
+                      Shoot Ammo ({fmtMoney(payout)})
+                    </button>
+                  </div>
+                </div>
               );
             })}
           </div>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={onShootAll}
+            disabled={totalLoadedRounds(state) <= 0}
+          >
+            Shoot All Ammo
+          </button>
           <div className="btn-row">
             <button
               type="button"

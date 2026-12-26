@@ -50,6 +50,47 @@ describe("building progression", () => {
     expect(after.state.benches[0].loaded["9mm"]).toBe(2);
     expect(after.state.benches[1].loaded["9mm"]).toBe(2);
     expect(after.roundsLoaded).toBe(4);
+    expect(after.state.supplies["9mm"]).toBe(16);
+    expect(after.state.benches[0].supplies["9mm"]).toBe(16);
+    expect(after.state.benches[1].supplies["9mm"]).toBe(16);
+  });
+
+  it("merges per-bench supplies into one shared caliber pool", () => {
+    const restored = sanitizeState(
+      {
+        ...createInitialState(0),
+        supplies: { ...createInitialState(0).supplies, "9mm": 10 },
+        suppliesShared: false,
+        benches: [
+          {
+            id: 0,
+            pressIndex: 0,
+            activeCaliberId: "9mm",
+            supplies: { ...createInitialState(0).supplies, "9mm": 10 },
+            loaded: createInitialState(0).loaded,
+            isLoading: false,
+            lastTickAt: 0,
+          },
+          {
+            id: 1,
+            pressIndex: 0,
+            activeCaliberId: "9mm",
+            supplies: { ...createInitialState(0).supplies, "9mm": 15 },
+            loaded: createInitialState(0).loaded,
+            isLoading: false,
+            lastTickAt: 0,
+          },
+        ],
+      },
+      0,
+    );
+    expect(restored?.supplies["9mm"]).toBe(25);
+    expect(restored?.benches[0].supplies["9mm"]).toBe(25);
+    expect(restored?.benches[1].supplies["9mm"]).toBe(25);
+    expect(restored?.suppliesShared).toBe(true);
+
+    const again = sanitizeState(JSON.parse(JSON.stringify(restored)), 0);
+    expect(again?.supplies["9mm"]).toBe(25);
   });
 
   it("adds Camdex machines above the Dillon Auto-Drive rate", () => {

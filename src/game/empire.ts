@@ -84,24 +84,40 @@ export function ensureEmpire(state: GameState, now = Date.now()): GameState {
   };
 }
 
-export function pullLegacyToActiveBench(state: GameState): GameState {
-  const next = ensureEmpire(state);
+export function syncSharedSupplies(state: GameState, supplies = state.supplies): GameState {
+  const pool = { ...supplies };
   return {
-    ...next,
-    benches: next.benches.map((bench) =>
-      bench.id === next.activeBenchId ? benchFromLegacy(next, bench.id) : bench,
-    ),
+    ...state,
+    supplies: pool,
+    suppliesShared: true,
+    benches: (state.benches ?? []).map((bench) => ({ ...bench, supplies: { ...pool } })),
   };
 }
 
-export function pushActiveBenchToLegacy(state: GameState): GameState {
+export function pullLegacyToActiveBench(state: GameState): GameState {
   const next = ensureEmpire(state);
+  const pulled = {
+    ...next,
+    benches: next.benches.map((bench) =>
+      bench.id === next.activeBenchId
+        ? {
+            ...benchFromLegacy(next, bench.id),
+            supplies: { ...next.supplies },
+          }
+        : bench,
+    ),
+  };
+  return syncSharedSupplies(pulled, next.supplies);
+}
+
+export function pushActiveBenchToLegacy(state: GameState): GameState {
+  const next = syncSharedSupplies(ensureEmpire(state));
   const active = next.benches.find((bench) => bench.id === next.activeBenchId) ?? next.benches[0];
   return {
     ...next,
     pressIndex: active.pressIndex,
     activeCaliberId: active.activeCaliberId,
-    supplies: { ...active.supplies },
+    supplies: { ...next.supplies },
     loaded: { ...active.loaded },
     isLoading: active.isLoading,
     lastTickAt: active.lastTickAt,
