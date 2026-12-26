@@ -1,5 +1,6 @@
 import { STORAGE_KEY, THEME_STORAGE_KEY, WELCOME_BACK_MIN_MS } from "../data/constants";
 import { applyOfflineProgress, welcomeBackMessage } from "../game/engine";
+import { applyMilestones } from "../game/milestones";
 import { appendLog, createInitialState, sanitizeState } from "../game/state";
 import type { GameState, OfflineReport, ThemePreference } from "../game/types";
 
@@ -50,7 +51,9 @@ export function hydrateGame(now = Date.now()): HydratedGame {
     return { state, report: null, welcomeMessage: null };
   }
 
-  const { state, report } = applyOfflineProgress(saved, now);
+  const progressed = applyOfflineProgress(saved, now);
+  const state = applyMilestones(progressed.state, now).state;
+  const report = progressed.report;
   const shouldAnnounce = report.elapsedMs >= WELCOME_BACK_MIN_MS;
   const welcomeMessage = shouldAnnounce ? welcomeBackMessage(report) : null;
   const nextState = welcomeMessage

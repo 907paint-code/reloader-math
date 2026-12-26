@@ -66,6 +66,28 @@ export const PRESSES: Press[] = [
     stations: "8 stations, motorized drive",
     note: "Flip the switch and watch the ammo bin fill itself at full speed.",
   },
+  {
+    id: "camdex7",
+    name: "Camdex Mark 7",
+    shortName: "Camdex M7",
+    cost: 9800,
+    roundsPerSecond: 72,
+    intervalMs: 125,
+    batchPerTick: 9,
+    stations: "10 stations, rotary progressive",
+    note: "Camdex-style rotary machine. Faster than the Dillon Auto-Drive.",
+  },
+  {
+    id: "camdexEvo",
+    name: "Camdex Evolution",
+    shortName: "Camdex Evo",
+    cost: 18500,
+    roundsPerSecond: 110,
+    intervalMs: 100,
+    batchPerTick: 11,
+    stations: "12 stations, high-speed rotary",
+    note: "Top Camdex-style machine. Highest bench rate in the room.",
+  },
 ];
 
 export function getPress(index: number): Press {
